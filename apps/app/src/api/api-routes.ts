@@ -4,6 +4,7 @@ import { AbuseReportApi } from './abuse-report-api.ts'
 import type { ApiContext } from './api-context.ts'
 import { ArtifactApi } from './artifact-api.ts'
 import { CommentApi } from './comment-api.ts'
+import { DeploymentApi } from './deployment-api.ts'
 import { ProfileApi } from './profile-api.ts'
 import { NotificationApi } from './notification-api.ts'
 import { InviteApi } from './invite-api.ts'
@@ -33,6 +34,7 @@ class Apis {
   readonly workspace: WorkspaceApi
   readonly profile: ProfileApi
   readonly abuseReports: AbuseReportApi
+  readonly deployment: DeploymentApi
 
   constructor(context: ApiContext) {
     this.artifacts = new ArtifactApi(context)
@@ -45,6 +47,7 @@ class Apis {
     this.workspace = new WorkspaceApi(context)
     this.profile = new ProfileApi(context)
     this.abuseReports = new AbuseReportApi(context)
+    this.deployment = new DeploymentApi(context)
   }
 }
 
@@ -68,6 +71,8 @@ const API_ROUTES: ApiRoute[] = [
   route('PATCH', '/api/me', (apis, request) => apis.workspace.rename(request)),
   route('PATCH', '/api/me/profile', (apis, request) => apis.profile.update(request)),
   route('POST', '/api/me/workspace', (apis, request) => apis.workspace.switchWorkspace(request)),
+  route('GET', '/api/deployment/settings', apis => apis.deployment.read()),
+  route('PUT', '/api/deployment/settings', (apis, request) => apis.deployment.update(request)),
   route('GET', '/api/workspace/members', apis => apis.workspace.members()),
   workspaceWrite('PATCH', '/api/workspace/members/:userId', (apis, request, params) => apis.workspace.changeRole(request, param(params, 'userId'))),
   workspaceWrite('DELETE', '/api/workspace/members/:userId', (apis, _request, params) => apis.workspace.removeMember(param(params, 'userId'))),

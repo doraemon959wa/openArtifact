@@ -4,6 +4,7 @@ import type { OpenedArtifact } from '../access/artifact-gate.ts'
 import type { Identity } from '../auth/request-identity.ts'
 import type { GuideFile, GuidePackFormat } from '../guide/agent-guide.ts'
 import { AgentConnectSection } from './agent-connect-section.ts'
+import type { DeploymentSettingsView } from '../api/deployment-api.ts'
 import { INVITE_LIFETIME_DAYS } from '../api/invite-api.ts'
 import { WORKSPACE_LIMITS } from '../api/publish-limits.ts'
 import { People } from '../people.ts'
@@ -21,6 +22,12 @@ export interface WorkspaceAdministration {
   names: Map<string, string>
 }
 
+export interface DeploymentSettingsModel {
+  settings: DeploymentSettingsView
+  workspaces: { workspaceId: string; name: string }[]
+  hasOtherOAuthProviders: boolean
+}
+
 export interface SettingsModel {
   m: Messages
   identity: Identity
@@ -33,6 +40,8 @@ export interface SettingsModel {
   administration: WorkspaceAdministration | null
   /** Shown on the workspace section only; null elsewhere. */
   usage: SettingsUsage | null
+  isInstanceAdmin?: boolean
+  deployment?: DeploymentSettingsModel | null
   now: number
 }
 
@@ -56,6 +65,7 @@ ${PageShell.jsonData('settings-config', { userId: model.identity.userId, accessT
   <a class="xxd-sidebar__item settings-back" href="/">${PageShell.icon('ArrowLeft', 18)}<span>${model.m.settings.sidebar.back}</span></a>
   <div class="xxd-sidebar__group"><div class="xxd-sidebar__label">${model.m.settings.sidebar.personal}</div>${sectionLink('profile')}${sectionLink('agents')}</div>
   <div class="xxd-sidebar__group"><div class="xxd-sidebar__label">${model.identity.membership.workspace.name}</div>${sectionLink('members')}${sectionLink('workspace')}</div>
+  ${model.isInstanceAdmin ? html`<div class="xxd-sidebar__group"><div class="xxd-sidebar__label">${model.m.settings.sidebar.instance}</div>${sectionLink('deployment')}</div>` : ''}
 </div></nav>`
   }
 
@@ -69,6 +79,8 @@ ${PageShell.jsonData('settings-config', { userId: model.identity.userId, accessT
         return SettingsPage.#membersSection(model)
       case 'workspace':
         return SettingsPage.#workspaceSection(model)
+      case 'deployment':
+        return SettingsPage.#deploymentSection(model)
     }
   }
 
@@ -376,5 +388,82 @@ ${SettingsPage.#lifecycleSection(m, identity)}`
       case 'workspace.restored':
         return events[auditEvent.action]({ actor })
     }
+  }
+
+  static #deploymentSection(model: SettingsModel): SafeHtml {
+    const { m, deployment } = model
+    if (!deployment) return html``
+    const { settings, workspaces } = deployment
+    const words = m.settings.deployment
+    const workspaceOptions = workspaces.map(workspace =>
+      html`<option value="${workspace.workspaceId}" ${settings.defaultWorkspaceId === workspace.workspaceId ? new SafeHtml('selected') : ''}>${workspace.name}</option>`,
+    )
+    return html`${SettingsPage.#pageHeader(m.settings.sections.deployment, words.description)}
+<form class="xxd-stack deployment-form" id="deployment-settings-form" novalidate data-has-other-oauth="${String(deployment.hasOtherOAuthProviders)}">
+  <section class="xxd-group" aria-labelledby="deployment-oidc-title">
+    <h2 class="xxd-group__title" id="deployment-oidc-title">${words.oidc.title}</h2>
+    <div class="xxd-group__body">
+      <div class="xxd-row">
+        <div class="xxd-row__text"><span class="xxd-row__title" id="oidc-enabled-label">${words.oidc.enableLabel}</span><span class="xxd-row__desc" id="oidc-enabled-help">${words.oidc.enableHelp}</span></div>
+        <div class="xxd-row__control"><input type="checkbox" role="switch" class="xxd-switch" id="oidc-enabled" name="oidcEnabled" aria-labelledby="oidc-enabled-label" aria-describedby="oidc-enabled-help" ${settings.oidcEnabled ? new SafeHtml('checked') : ''}></div>
+      </div>
+      <div class="xxd-row">
+        <div class="xxd-row__text xxd-stack deployment-fields">
+          <div class="xxd-field">
+            <label class="xxd-label" for="oidc-display-name">${words.oidc.displayNameLabel}</label>
+            <input class="xxd-input" id="oidc-display-name" name="oidcDisplayName" maxlength="60" value="${settings.oidcDisplayName ?? ''}" placeholder="${words.oidc.displayNamePlaceholder}" aria-describedby="oidc-display-name-help">
+            <p class="xxd-help" id="oidc-display-name-help">${words.oidc.displayNameHelp}</p>
+          </div>
+          <div class="xxd-field">
+            <label class="xxd-label" for="oidc-discovery-url">${words.oidc.discoveryUrlLabel}</label>
+            <input class="xxd-input" id="oidc-discovery-url" name="oidcDiscoveryUrl" type="url" maxlength="500" value="${settings.oidcDiscoveryUrl ?? ''}" placeholder="https://login.microsoftonline.com/<tenant-id>/v2.0" aria-describedby="oidc-discovery-url-help">
+            <p class="xxd-help" id="oidc-discovery-url-help">${words.oidc.discoveryUrlHelp}</p>
+          </div>
+          <div class="xxd-field">
+            <label class="xxd-label" for="oidc-client-id">${words.oidc.clientIdLabel}</label>
+            <input class="xxd-input" id="oidc-client-id" name="oidcClientId" maxlength="200" value="${settings.oidcClientId ?? ''}" autocomplete="off">
+          </div>
+          <div class="xxd-field">
+            <label class="xxd-label" for="oidc-client-secret">${words.oidc.clientSecretLabel}</label>
+            <input class="xxd-input" id="oidc-client-secret" name="oidcClientSecret" type="password" maxlength="500" autocomplete="new-password" placeholder="${settings.hasOidcClientSecret ? words.oidc.clientSecretKeepPlaceholder : words.oidc.clientSecretPlaceholder}" aria-describedby="oidc-client-secret-help">
+            <p class="xxd-help" id="oidc-client-secret-help">${settings.hasOidcClientSecret ? words.oidc.clientSecretSavedHelp : words.oidc.clientSecretHelp}</p>
+            ${settings.hasOidcClientSecret ? html`<label class="xxd-cluster deployment-clear-secret"><input type="checkbox" id="oidc-clear-secret" name="clearOidcClientSecret"><span>${words.oidc.clearSecret}</span></label>` : ''}
+          </div>
+          <div class="xxd-field">
+            <span class="xxd-label">${words.oidc.callbackUrlLabel}</span>
+            <div class="xxd-clipboard"><code>${settings.callbackUrl}</code><button type="button" class="xxd-btn" data-size="xs" data-copy="${settings.callbackUrl}" data-copy-done="${words.oidc.callbackCopied}">${PageShell.icon('Copy', 14)}${words.oidc.copyCallback}</button></div>
+            <p class="xxd-help">${words.oidc.callbackUrlHelp}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="xxd-group" aria-labelledby="deployment-signin-title">
+    <h2 class="xxd-group__title" id="deployment-signin-title">${words.signIn.title}</h2>
+    <div class="xxd-group__body">
+      <div class="xxd-row">
+        <div class="xxd-row__text"><span class="xxd-row__title" id="disable-email-label">${words.signIn.disableEmailLabel}</span><span class="xxd-row__desc" id="disable-email-help">${words.signIn.disableEmailHelp}</span></div>
+        <div class="xxd-row__control"><input type="checkbox" role="switch" class="xxd-switch" id="disable-email-sign-in" name="disableEmailSignIn" aria-labelledby="disable-email-label" aria-describedby="disable-email-help" ${settings.disableEmailSignIn ? new SafeHtml('checked') : ''}></div>
+      </div>
+    </div>
+  </section>
+  <section class="xxd-group" aria-labelledby="deployment-workspace-title">
+    <h2 class="xxd-group__title" id="deployment-workspace-title">${words.defaultWorkspace.title}</h2>
+    <div class="xxd-group__body">
+      <div class="xxd-row">
+        <div class="xxd-row__text"><label class="xxd-row__title" for="default-workspace-id">${words.defaultWorkspace.label}</label><span class="xxd-row__desc" id="default-workspace-help">${words.defaultWorkspace.help}</span></div>
+        <div class="xxd-row__control">
+          <label class="xxd-select" data-size="sm"><select id="default-workspace-id" name="defaultWorkspaceId" aria-describedby="default-workspace-help">
+            <option value="" ${settings.defaultWorkspaceId === null ? new SafeHtml('selected') : ''}>${words.defaultWorkspace.none}</option>
+            ${workspaceOptions}
+          </select></label>
+        </div>
+      </div>
+    </div>
+  </section>
+  <div class="xxd-cluster">
+    <button type="submit" class="xxd-btn" data-variant="primary">${m.settings.save}</button>
+  </div>
+</form>`
   }
 }

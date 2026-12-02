@@ -14,11 +14,19 @@ export interface AppEnv {
   USERCONTENT_ORIGIN: string
   /** Where the MCP Worker runs; the settings page shows agents this address. */
   MCP_ORIGIN: string
+  /** Optional public HTTPS origin when running behind a TLS-terminating reverse proxy. */
+  APP_ORIGIN?: string
   BETTER_AUTH_SECRET: string
   /** Shared with the usercontent Worker, which checks the signed file URLs the app hands out. */
   USERCONTENT_SIGNING_KEY: string
   /** Comma-separated email domains whose people may create an account, or "*" for any address; unset lets only the founder sign up. */
   ALLOWED_EMAIL_DOMAINS?: string
+  /** Comma-separated emails allowed to edit deployment-wide settings; unset grants access to the earliest registered account. */
+  INSTANCE_ADMIN_EMAILS?: string
+  /** Set to "true" to disable email OTP sign-in when at least one SSO/OAuth provider is active. */
+  DISABLE_EMAIL_SIGN_IN?: string
+  /** Optional shared workspace ID that new accounts automatically join and land in by default. */
+  DEFAULT_WORKSPACE_ID?: string
   /** "console" prints mail to the log for local development; "cloudflare" sends through the EMAIL binding. */
   MAILER?: string
   /** Cloudflare Email Service binding, used when MAILER is "cloudflare". */

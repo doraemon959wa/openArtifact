@@ -95,7 +95,16 @@ export class TestApp {
    * `productionSignInLimits` asks for the limits the app is deployed with. `tightPersonWriteLimit` lets one person
    * write shared data 3 times a minute instead of 300, so a test can reach the limit without 301 requests.
    */
-  constructor(options: { allowedEmailDomains?: string; productionSignInLimits?: boolean; tightPersonWriteLimit?: boolean; abuseReportEmail?: string; noMailService?: boolean } = { allowedEmailDomains: 'example.com' }) {
+  constructor(
+    options: {
+      allowedEmailDomains?: string
+      instanceAdminEmails?: string
+      productionSignInLimits?: boolean
+      tightPersonWriteLimit?: boolean
+      abuseReportEmail?: string
+      noMailService?: boolean
+    } = { allowedEmailDomains: 'example.com' },
+  ) {
     const appEnv: AppEnv = {
       DB: env.DB,
       FILES: env.FILES,
@@ -109,6 +118,7 @@ export class TestApp {
       // The routes are given the recording mailer; MAILER only says a mail service is set up, as the deployment's would.
       ...(options.noMailService ? {} : { MAILER: 'console' }),
       ...(options.allowedEmailDomains === undefined ? {} : { ALLOWED_EMAIL_DOMAINS: options.allowedEmailDomains }),
+      ...(options.instanceAdminEmails === undefined ? {} : { INSTANCE_ADMIN_EMAILS: options.instanceAdminEmails }),
       USERCONTENT_ORIGIN,
       MCP_ORIGIN: 'http://mcp.test',
       BETTER_AUTH_SECRET: 'test-better-auth-secret-of-enough-length',

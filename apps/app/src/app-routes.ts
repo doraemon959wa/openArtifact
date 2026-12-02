@@ -6,6 +6,7 @@ import { ApiContext } from './api/api-context.ts'
 import { ApiRoutes } from './api/api-routes.ts'
 import type { TitleTranslator } from './api/title-translator.ts'
 import { Admission } from './auth/admission.ts'
+import { DeploymentConfigResolver, type EffectiveDeploymentConfig } from './auth/deployment-config.ts'
 import { SignInLimits } from './auth/sign-in-limits.ts'
 import type { Mailer } from './auth/mailer.ts'
 import { OpenArtifactAuth } from './auth/open-artifact-auth.ts'
@@ -55,13 +56,72 @@ export class AppRoutes {
   }
 
   async respond(request: Request): Promise<Response> {
-    const requestUrl = new URL(request.url)
+    const { normalizedRequest, requestUrl, upgradedFromHttpProxy } = this.#normalizeProxyProtocol(request)
     if (requestUrl.pathname === '/health') return Response.json({ service: 'open-artifact-app', status: 'ok' })
-    const context = this.#contextFor(request, requestUrl.origin)
-    if (requestUrl.pathname.startsWith('/api/auth/')) return (await this.#signInLimits.refusalFor(request)) ?? context.auth.handle(request)
-    if (this.#isCrossSiteWrite(request, context)) return new HttpError(403, 'cross_site_request', 'send this request from the Open Artifact page').toResponse()
-    if (requestUrl.pathname.startsWith('/api/')) return ApiRoutes.respond(request, context)
-    return this.#page(request, requestUrl, context)
+    const deploymentConfig = await DeploymentConfigResolver.resolve(this.#dependencies.env, this.#dependencies.repositories)
+    const context = this.#contextFor(normalizedRequest, requestUrl.origin, deploymentConfig)
+    let response: Response
+    if (requestUrl.pathname.startsWith('/api/auth/')) {
+      response = (await this.#signInLimits.refusalFor(normalizedRequest)) ?? (await context.auth.handle(normalizedRequest))
+    } else if (this.#isCrossSiteWrite(normalizedRequest, context)) {
+      response = new HttpError(403, 'cross_site_request', 'send this request from the Open Artifact page').toResponse()
+    } else if (requestUrl.pathname.startsWith('/api/')) {
+      response = await ApiRoutes.respond(normalizedRequest, context)
+    } else {
+      response = await this.#page(normalizedRequest, requestUrl, context)
+    }
+    return upgradedFromHttpProxy ? this.#relativizeSameOriginRedirect(response, requestUrl.origin) : response
+  }
+
+  // When running behind a TLS-terminating reverse proxy (e.g. nginx -> wrangler dev over HTTP), restore
+  // https:// on the request URL as well as any same-host Origin/Referer downgraded by a local HTTP dev proxy.
+  #normalizeProxyProtocol(request: Request): { normalizedRequest: Request; requestUrl: URL; upgradedFromHttpProxy: boolean } {
+    const requestUrl = new URL(request.url)
+    if (requestUrl.protocol === 'http:') {
+      const forwardedProto = request.headers.get('X-Forwarded-Proto')?.split(',')[0]?.trim().toLowerCase()
+      const configuredOrigin = this.#dependencies.env.APP_ORIGIN
+      let matchesConfiguredHttpsHost = false
+      if (configuredOrigin) {
+        try {
+          const configuredUrl = new URL(configuredOrigin)
+          matchesConfiguredHttpsHost = configuredUrl.protocol === 'https:' && configuredUrl.hostname === requestUrl.hostname
+        } catch {
+          // Ignore malformed APP_ORIGIN.
+        }
+      }
+      if (forwardedProto === 'https' || matchesConfiguredHttpsHost) {
+        const downgradedOrigin = `http://${requestUrl.host}`
+        requestUrl.protocol = 'https:'
+        const headers = new Headers(request.headers)
+        if (headers.get('Origin') === downgradedOrigin) headers.set('Origin', requestUrl.origin)
+        const referer = headers.get('Referer')
+        if (referer === downgradedOrigin || referer?.startsWith(`${downgradedOrigin}/`)) {
+          headers.set('Referer', `${requestUrl.origin}${referer.slice(downgradedOrigin.length)}`)
+        }
+        return {
+          normalizedRequest: new Request(new Request(requestUrl.toString(), request), { headers }),
+          requestUrl,
+          upgradedFromHttpProxy: true,
+        }
+      }
+    }
+    return { normalizedRequest: request, requestUrl, upgradedFromHttpProxy: false }
+  }
+
+  // Local HTTP dev proxies rewrite absolute https:// Location headers back to http://; using relative
+  // paths for same-origin redirects keeps the browser on HTTPS.
+  #relativizeSameOriginRedirect(response: Response, appOrigin: string): Response {
+    const location = response.headers.get('Location')
+    if (!location) return response
+    try {
+      const target = new URL(location)
+      if (target.origin !== appOrigin) return response
+      const headers = new Headers(response.headers)
+      headers.set('Location', `${target.pathname}${target.search}${target.hash}`)
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+    } catch {
+      return response
+    }
   }
 
   async #page(request: Request, requestUrl: URL, context: ApiContext): Promise<Response> {
@@ -97,14 +157,16 @@ export class AppRoutes {
     return MessagePages.unknownAddress(await context.messages(), 404)
   }
 
-  #contextFor(request: Request, appOrigin: string): ApiContext {
+  #contextFor(request: Request, appOrigin: string, deploymentConfig: EffectiveDeploymentConfig): ApiContext {
     const { env, repositories, mailer, titleTranslator } = this.#dependencies
-    const admission = new Admission(env.ALLOWED_EMAIL_DOMAINS, repositories)
-    const auth = new OpenArtifactAuth(env, appOrigin, mailer, repositories, admission)
+    const admission = new Admission(env.ALLOWED_EMAIL_DOMAINS, repositories, deploymentConfig.defaultWorkspaceId)
+    const auth = new OpenArtifactAuth(env, appOrigin, mailer, repositories, admission, deploymentConfig)
     return new ApiContext({
+      env,
+      deploymentConfig,
       repositories,
       gate: new ArtifactGate(repositories, this.#signingKey, Date.now()),
-      requestIdentity: new RequestIdentity(auth, repositories, admission, request),
+      requestIdentity: new RequestIdentity(auth, repositories, admission, request, env.INSTANCE_ADMIN_EMAILS),
       mailer,
       auth,
       admission,

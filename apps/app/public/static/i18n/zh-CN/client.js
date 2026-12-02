@@ -107,6 +107,7 @@ export default {
       SIGN_IN_LOCKED: '这个邮箱今天输错验证码的次数太多，验证码登录已暂停。请明天再试，或换一种方式登录。',
       CODE_NOT_MAILED: '验证码邮件没有发出去，请稍后再试。',
       INVALID_EMAIL: '请输入有效的邮箱，比如 name@example.com',
+      EMAIL_SIGN_IN_DISABLED: '管理员已关闭邮箱验证码登录，请使用单点登录。',
     },
     unknownError: '登录没有成功，请重试。',
     resend: '再发一次',
@@ -223,6 +224,11 @@ export default {
       /** @param {{ invitedCount: number, alreadyMembers: string[] }} p */
       sent: ({ invitedCount, alreadyMembers }) =>
         (invitedCount > 0 ? `已邀请 ${invitedCount} 人。` : '') + (alreadyMembers.length > 0 ? `${alreadyMembers.join('、')} 已经是成员。` : ''),
+    },
+    deployment: {
+      saved: '已保存部署设置',
+      /** @param {string} message */
+      saveFailed: message => `保存失败：${message}`,
     },
   },
 }

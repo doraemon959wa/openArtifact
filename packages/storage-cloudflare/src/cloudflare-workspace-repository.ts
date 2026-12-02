@@ -59,6 +59,13 @@ export class CloudflareWorkspaceRepository implements WorkspaceRepository {
     return workspaceRow ? CloudflareWorkspaceRepository.#workspaceOf(workspaceRow) : null
   }
 
+  async listShared(): Promise<Workspace[]> {
+    const { results: workspaceRows } = await this.#db
+      .prepare(`SELECT ${WORKSPACE_COLUMNS} FROM workspaces WHERE personal_of IS NULL AND ${LIVE_WORKSPACE} ORDER BY created_at, id`)
+      .all<WorkspaceRow>()
+    return workspaceRows.map(CloudflareWorkspaceRepository.#workspaceOf)
+  }
+
   async membershipsOf(userId: string): Promise<Membership[]> {
     const { results: membershipRows } = await this.#db
       .prepare(
@@ -247,6 +254,11 @@ export class CloudflareUserDirectory implements UserDirectory {
   async hasAnyUser(): Promise<boolean> {
     const anyUser = await this.#db.prepare('SELECT 1 AS present FROM "user" LIMIT 1').first<number>('present')
     return anyUser !== null
+  }
+
+  async firstUserId(): Promise<string | null> {
+    const row = await this.#db.prepare('SELECT id FROM "user" ORDER BY "createdAt" ASC, rowid ASC LIMIT 1').first<{ id: string }>()
+    return row?.id ?? null
   }
 
   async profilesOf(userIds: string[]): Promise<Map<string, UserProfile>> {

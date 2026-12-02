@@ -22,6 +22,9 @@ export class UsercontentFiles {
 
   async respond(request: Request): Promise<Response> {
     const requestUrl = new URL(request.url)
+    if (requestUrl.protocol === 'http:' && request.headers.get('X-Forwarded-Proto')?.split(',')[0]?.trim().toLowerCase() === 'https') {
+      requestUrl.protocol = 'https:'
+    }
     if (requestUrl.pathname === '/health') return Response.json({ service: 'open-artifact-usercontent', status: 'ok' })
     const isReadRequest = request.method === 'GET' || request.method === 'HEAD'
     if (!isReadRequest) return new Response('Usercontent is read-only', { status: 405 })

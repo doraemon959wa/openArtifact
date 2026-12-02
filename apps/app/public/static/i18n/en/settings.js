@@ -1,8 +1,8 @@
 // @ts-check
 export default /** @satisfies {import('../messages').Messages['settings']} */ ({
-  sections: { profile: 'Profile', agents: 'Agent access', members: 'Members', workspace: 'Workspace settings' },
+  sections: { profile: 'Profile', agents: 'Agent access', members: 'Members', workspace: 'Workspace settings', deployment: 'Deployment' },
   topBarContext: '/ Settings',
-  sidebar: { label: 'Settings sections', personal: 'Personal', back: 'Back to workspace' },
+  sidebar: { label: 'Settings sections', personal: 'Personal', instance: 'Instance', back: 'Back to workspace' },
   save: 'Save',
   actions: 'Actions',
   agents: {
@@ -152,6 +152,41 @@ export default /** @satisfies {import('../messages').Messages['settings']} */ ({
         'workspace.deleted': ({ actor }) => `${actor} deleted the workspace`,
         'workspace.restored': ({ actor }) => `${actor} restored the workspace`,
       },
+    },
+  },
+  deployment: {
+    description: 'Configure instance-wide OIDC single sign-on, sign-in methods, and the default workspace for new accounts. Saved settings take effect at once and override environment variables.',
+    oidc: {
+      title: 'OIDC Single Sign-On',
+      enableLabel: 'Enable OIDC single sign-on',
+      enableHelp: 'Works with any standard OIDC provider such as Microsoft Entra ID (Azure AD), Okta, Keycloak, or Auth0.',
+      displayNameLabel: 'Button label',
+      displayNamePlaceholder: 'e.g. Microsoft SSO or Company SSO',
+      displayNameHelp: 'Shown on the sign-in button; leave blank to use “Company SSO”.',
+      discoveryUrlLabel: 'Discovery URL or Issuer URL',
+      discoveryUrlHelp: 'Enter the full .well-known/openid-configuration URL or an issuer URL (for example https://login.microsoftonline.com/<tenant-id>/v2.0); the discovery suffix is appended automatically.',
+      clientIdLabel: 'Client ID',
+      clientSecretLabel: 'Client secret',
+      clientSecretPlaceholder: 'Enter the application client secret',
+      clientSecretKeepPlaceholder: 'Secret saved; leave blank to keep',
+      clientSecretHelp: 'Encrypted at rest using the deployment auth secret and never shown again in plain text.',
+      clientSecretSavedHelp: 'A secret is already saved. Leave blank to keep it, or enter a new value to replace it.',
+      clearSecret: 'Clear saved client secret',
+      callbackUrlLabel: 'Callback URL (Redirect URI)',
+      callbackUrlHelp: 'Register this address as a Web redirect URI in your identity provider with Authorization Code + PKCE enabled.',
+      copyCallback: 'Copy',
+      callbackCopied: 'Callback URL copied',
+    },
+    signIn: {
+      title: 'Sign-in methods',
+      disableEmailLabel: 'Disable email code sign-in (SSO / OAuth only)',
+      disableEmailHelp: 'Hides the email code form and blocks code sign-in endpoints. Requires at least one active SSO or OAuth provider to avoid lockout.',
+    },
+    defaultWorkspace: {
+      title: 'Default workspace for new accounts',
+      label: 'Auto-join on first sign-in',
+      help: 'New colleagues who sign in directly join this shared workspace as members and land in it by default. People who leave or are removed are not re-added.',
+      none: 'None (personal workspace only)',
     },
   },
 })

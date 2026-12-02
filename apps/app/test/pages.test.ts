@@ -475,12 +475,19 @@ describe('settings', () => {
   })
 
   it('lists the settings sections in the same order in the account menu and the side navigation', async () => {
-    const settingsMarkup = await pageText('/settings/profile', authorCookie)
-    const menuOrder = [...settingsMarkup.matchAll(/class="xxd-menu__item" role="menuitem" href="\/settings\/(\w+)"/g)].map(match => match[1])
-    const sidebarOrder = [...settingsMarkup.matchAll(/class="xxd-sidebar__item" href="\/settings\/(\w+)"/g)].map(match => match[1])
+    const adminMarkup = await pageText('/settings/profile', authorCookie)
+    const adminMenuOrder = [...adminMarkup.matchAll(/class="xxd-menu__item" role="menuitem" href="\/settings\/(\w+)"/g)].map(match => match[1])
+    const adminSidebarOrder = [...adminMarkup.matchAll(/class="xxd-sidebar__item" href="\/settings\/(\w+)"/g)].map(match => match[1])
 
-    expect(menuOrder).toEqual(['profile', 'agents', 'members', 'workspace'])
-    expect(sidebarOrder).toEqual(menuOrder)
+    expect(adminMenuOrder).toEqual(['profile', 'agents', 'members', 'workspace', 'deployment'])
+    expect(adminSidebarOrder).toEqual(adminMenuOrder)
+
+    const memberMarkup = await pageText('/settings/profile', reviewerCookie)
+    const memberMenuOrder = [...memberMarkup.matchAll(/class="xxd-menu__item" role="menuitem" href="\/settings\/(\w+)"/g)].map(match => match[1])
+    const memberSidebarOrder = [...memberMarkup.matchAll(/class="xxd-sidebar__item" href="\/settings\/(\w+)"/g)].map(match => match[1])
+
+    expect(memberMenuOrder).toEqual(['profile', 'agents', 'members', 'workspace'])
+    expect(memberSidebarOrder).toEqual(memberMenuOrder)
   })
 
   it('serves the agent guide as llms.txt, with this instance in it', async () => {

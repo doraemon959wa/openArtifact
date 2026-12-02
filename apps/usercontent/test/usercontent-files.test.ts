@@ -88,6 +88,17 @@ describe('UsercontentFiles', () => {
     expect(pageResponse.headers.get('Cache-Control')).toBe('private, max-age=3600')
   })
 
+  it('uses https:// in CSP when running behind a TLS-terminating reverse proxy', async () => {
+    const path = await signedPath(2, 'index.html')
+    const pageResponse = await usercontentFiles.respond(
+      new Request(`${usercontentOrigin}${path}`, { headers: { 'X-Forwarded-Proto': 'https' } }),
+    )
+    const contentSecurityPolicy = pageResponse.headers.get('Content-Security-Policy') ?? ''
+
+    expect(contentSecurityPolicy).toContain("script-src 'unsafe-inline' https://usercontent.test https://cdnjs.cloudflare.com")
+    expect(contentSecurityPolicy).toContain('connect-src https://usercontent.test')
+  })
+
   it('serves an SDK that knows the app origin and never posts to any other', async () => {
     const sdkResponse = await fetchPath(SDK_PATH)
     const sdkScript = await sdkResponse.text()

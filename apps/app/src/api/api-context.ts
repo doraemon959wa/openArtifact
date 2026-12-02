@@ -1,9 +1,11 @@
 import type { ArtifactGate } from '../access/artifact-gate.ts'
 import type { ArtifactPageAddress } from '../access/artifact-page-address.ts'
 import type { Admission } from '../auth/admission.ts'
+import { InstanceAdmin, type EffectiveDeploymentConfig } from '../auth/deployment-config.ts'
 import type { Mailer } from '../auth/mailer.ts'
 import type { OpenArtifactAuth } from '../auth/open-artifact-auth.ts'
 import { WORKSPACE_HEADER, type Identity, type RequestIdentity } from '../auth/request-identity.ts'
+import type { AppEnv } from '../env.ts'
 import { HttpError } from '../http-error.ts'
 import { Notifier } from '../notifications/notifier.ts'
 import { People } from '../people.ts'
@@ -18,6 +20,8 @@ import { messagesFor, type Messages } from '../i18n/messages.ts'
 import { resolveLocale, type LocaleSignals } from '../i18n/resolve-locale.ts'
 
 export interface ApiContextFields {
+  env: AppEnv
+  deploymentConfig: EffectiveDeploymentConfig
   repositories: Repositories
   gate: ArtifactGate
   requestIdentity: RequestIdentity
@@ -35,6 +39,8 @@ export interface ApiContextFields {
 
 /** What every API handler of one request shares. */
 export class ApiContext {
+  readonly env: AppEnv
+  readonly deploymentConfig: EffectiveDeploymentConfig
   readonly repositories: Repositories
   readonly gate: ArtifactGate
   readonly requestIdentity: RequestIdentity
@@ -56,6 +62,8 @@ export class ApiContext {
   #locale: Promise<Locale> | null = null
 
   constructor(fields: ApiContextFields) {
+    this.env = fields.env
+    this.deploymentConfig = fields.deploymentConfig
     this.repositories = fields.repositories
     this.gate = fields.gate
     this.requestIdentity = fields.requestIdentity
@@ -107,6 +115,18 @@ export class ApiContext {
   async requireWorkspaceAdmin(action: string): Promise<Identity> {
     const identity = await this.requireBrowserSession()
     if (identity.membership.role !== 'admin') throw HttpError.adminRequired(action)
+    return identity
+  }
+
+  /** Whether `identity` may view and edit deployment-wide settings. */
+  isInstanceAdmin(identity: Pick<Identity, 'userId' | 'email'>): Promise<boolean> {
+    return InstanceAdmin.isAdmin(identity, this.env, this.repositories.users)
+  }
+
+  /** Deployment-wide administration happens in the browser, by an instance admin. */
+  async requireInstanceAdmin(action: string): Promise<Identity> {
+    const identity = await this.requireBrowserSession()
+    if (!(await this.isInstanceAdmin(identity))) throw HttpError.forbidden(action)
     return identity
   }
 
