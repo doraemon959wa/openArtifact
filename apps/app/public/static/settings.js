@@ -547,6 +547,52 @@ function wireWorkspaceLifecycle() {
   }
 }
 
+function wireDeploymentSettings() {
+  const form = document.getElementById('deployment-settings-form')
+  if (!form) return
+  const fieldInputs = {
+    oidcDiscoveryUrl: document.getElementById('oidc-discovery-url'),
+    oidcClientId: document.getElementById('oidc-client-id'),
+    oidcClientSecret: document.getElementById('oidc-client-secret'),
+    oidcDisplayName: document.getElementById('oidc-display-name'),
+    defaultWorkspaceId: document.getElementById('default-workspace-id'),
+  }
+  const clearFieldErrors = () => {
+    for (const input of Object.values(fieldInputs)) {
+      if (input) Xxd.setFieldError(input, '')
+    }
+  }
+  form.addEventListener('submit', async event => {
+    event.preventDefault()
+    clearFieldErrors()
+    const saveButton = form.querySelector('[type="submit"]')
+    saveButton.disabled = true
+    const oidcEnabled = document.getElementById('oidc-enabled').checked
+    const disableEmailSignIn = document.getElementById('disable-email-sign-in').checked
+    const clearSecretInput = document.getElementById('oidc-clear-secret')
+    const payload = {
+      oidcEnabled,
+      oidcDiscoveryUrl: fieldInputs.oidcDiscoveryUrl.value.trim() || null,
+      oidcClientId: fieldInputs.oidcClientId.value.trim() || null,
+      oidcClientSecret: fieldInputs.oidcClientSecret.value.trim() || null,
+      clearOidcClientSecret: clearSecretInput ? clearSecretInput.checked : false,
+      oidcDisplayName: fieldInputs.oidcDisplayName.value.trim() || null,
+      disableEmailSignIn,
+      defaultWorkspaceId: fieldInputs.defaultWorkspaceId.value || null,
+    }
+    try {
+      await Xxd.runBusy(saveButton, () => api('/api/deployment/settings', { method: 'PUT', body: payload }))
+      Xxd.toast(m.client.settings.deployment.saved, { tone: 'success' })
+      location.reload()
+    } catch (error) {
+      const targetInput = error.field ? fieldInputs[error.field] : null
+      if (targetInput) showFieldError(targetInput, error)
+      else Xxd.toast(m.client.settings.deployment.saveFailed(userMessageOf(error)), { tone: 'danger' })
+      saveButton.disabled = false
+    }
+  })
+}
+
 wireAgentConnection()
 wireProfileForm()
 wireThemeChoice()
@@ -556,3 +602,4 @@ wireMemberAdministration()
 wireInvites()
 wireContentAdministration()
 wireWorkspaceLifecycle()
+wireDeploymentSettings()

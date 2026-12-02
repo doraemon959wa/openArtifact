@@ -4,6 +4,7 @@ export { CloudflareArtifactAccessRepository } from './cloudflare-artifact-access
 export { CloudflareArtifactRepository } from './cloudflare-artifact-repository.ts'
 export { CloudflareAuditLog } from './cloudflare-audit-log.ts'
 export { CloudflareCommentRepository } from './cloudflare-comment-repository.ts'
+export { CloudflareDeploymentSettings } from './cloudflare-deployment-settings.ts'
 export { CloudflareNotificationRepository } from './cloudflare-notification-repository.ts'
 export { CloudflareInviteRepository } from './cloudflare-invite-repository.ts'
 export { CloudflareOutboundMailLog } from './cloudflare-outbound-mail-log.ts'

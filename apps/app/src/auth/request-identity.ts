@@ -4,6 +4,7 @@ import { HttpError } from '../http-error.ts'
 import { People } from '../people.ts'
 import type { Repositories } from '@open-artifact/core'
 import { Admission } from './admission.ts'
+import { InstanceAdmin } from './deployment-config.ts'
 import type { OpenArtifactAuth, SignedInUser } from './open-artifact-auth.ts'
 
 export const WORKSPACE_COOKIE = 'oa_workspace'
@@ -40,6 +41,8 @@ export interface Identity {
   tokenScope: AccessTokenScope | null
   /** The interface language the person chose; null until they choose one. */
   locale: Locale | null
+  /** Whether this person may manage deployment-wide settings. */
+  isInstanceAdmin?: boolean
 }
 
 /** Who is behind a request: a browser session, a personal API token, or nobody. */
@@ -48,14 +51,16 @@ export class RequestIdentity {
   readonly #repositories: Repositories
   readonly #admission: Admission
   readonly #request: Request
+  readonly #instanceAdminEmails: string | undefined
   #resolvedIdentity: Promise<Identity | null> | null = null
   #tokenRefusal: TokenRefusal | null = null
 
-  constructor(auth: OpenArtifactAuth, repositories: Repositories, admission: Admission, request: Request) {
+  constructor(auth: OpenArtifactAuth, repositories: Repositories, admission: Admission, request: Request, instanceAdminEmails?: string) {
     this.#auth = auth
     this.#repositories = repositories
     this.#admission = admission
     this.#request = request
+    this.#instanceAdminEmails = instanceAdminEmails
   }
 
   get usesAccessToken(): boolean {
@@ -117,8 +122,26 @@ export class RequestIdentity {
     await this.#claimPagesSharedByEmail(signedInUser)
     const memberships = await this.#membershipsOf(signedInUser)
     const chosenWorkspaceId = HttpCookies.read(this.#request, WORKSPACE_COOKIE)
-    const membership = memberships.find(candidate => candidate.workspace.workspaceId === chosenWorkspaceId) ?? RequestIdentity.#landing(memberships, signedInUser.userId)
-    return { userId: signedInUser.userId, name: People.displayName(signedInUser), hasChosenName: People.hasChosenName(signedInUser), email: signedInUser.email, membership, memberships, agentClient: null, tokenScope: null, locale: signedInUser.locale }
+    const membership =
+      memberships.find(candidate => candidate.workspace.workspaceId === chosenWorkspaceId) ??
+      RequestIdentity.#landing(memberships, signedInUser.userId, this.#admission.defaultWorkspaceId)
+    const isInstanceAdmin = await InstanceAdmin.isAdmin(
+      signedInUser,
+      this.#instanceAdminEmails === undefined ? {} : { INSTANCE_ADMIN_EMAILS: this.#instanceAdminEmails },
+      this.#repositories.users,
+    )
+    return {
+      userId: signedInUser.userId,
+      name: People.displayName(signedInUser),
+      hasChosenName: People.hasChosenName(signedInUser),
+      email: signedInUser.email,
+      membership,
+      memberships,
+      agentClient: null,
+      tokenScope: null,
+      locale: signedInUser.locale,
+      isInstanceAdmin,
+    }
   }
 
   // Pages shared with an address are kept by address until its owner signs in, whether or not they had an account then.
@@ -136,10 +159,13 @@ export class RequestIdentity {
     return this.#repositories.workspaces.membershipsOf(signedInUser.userId)
   }
 
-  // With no workspace chosen in this browser, the earliest joined other than the personal one, which is where a person
-  // landed before personal workspaces existed; else the personal one. An invite sets the cookie, so it needs no rule here.
-  static #landing(memberships: Membership[], userId: string): Membership {
-    const landing = memberships.find(membership => membership.workspace.personalOf !== userId) ?? memberships[0]
+  // With no workspace chosen in this browser, prefer the configured default shared workspace, then the earliest
+  // joined shared workspace, else the personal one. An invite sets the cookie, so it needs no rule here.
+  static #landing(memberships: Membership[], userId: string, defaultWorkspaceId: string | null): Membership {
+    const landing =
+      (defaultWorkspaceId ? memberships.find(membership => membership.workspace.workspaceId === defaultWorkspaceId) : undefined) ??
+      memberships.find(membership => membership.workspace.personalOf !== userId) ??
+      memberships[0]
     if (!landing) throw new Error(`user ${userId} has no workspace, not even a personal one`)
     return landing
   }

@@ -41,14 +41,21 @@ export class Admission {
 
   readonly #allowedDomains: string[]
   readonly #repositories: Repositories
+  readonly #defaultWorkspaceId: string | null
 
   /** `allowedDomainsSetting` is a comma-separated list such as "example.com, example.cn", or "*" to admit any address. */
-  constructor(allowedDomainsSetting: string | undefined, repositories: Repositories) {
+  constructor(allowedDomainsSetting: string | undefined, repositories: Repositories, defaultWorkspaceId: string | null = null) {
     this.#allowedDomains = (allowedDomainsSetting ?? '')
       .split(',')
       .map(domain => domain.trim().toLowerCase())
       .filter(domain => domain.length > 0)
     this.#repositories = repositories
+    const trimmed = defaultWorkspaceId?.trim() ?? ''
+    this.#defaultWorkspaceId = trimmed.length > 0 ? trimmed : null
+  }
+
+  get defaultWorkspaceId(): string | null {
+    return this.#defaultWorkspaceId
   }
 
   /** `inviteCode` is the invite link this browser opened, if any. */
@@ -60,9 +67,15 @@ export class Admission {
     return !(await this.#repositories.users.hasAnyUser())
   }
 
-  /** A new account: its personal workspace, and the workspace of the invite it signed up through, if any. */
+  /** A new account: its personal workspace, the configured default shared workspace (if any), and the invite's workspace. */
   async welcome(joiner: Joiner, inviteCode: string | null, personalWorkspaceName: string): Promise<void> {
     await this.ensurePersonal(joiner, personalWorkspaceName)
+    if (this.#defaultWorkspaceId !== null) {
+      const defaultWorkspace = await this.#repositories.workspaces.findWorkspace(this.#defaultWorkspaceId)
+      if (defaultWorkspace !== null && defaultWorkspace.personalOf === null) {
+        await this.#repositories.workspaces.join(this.#defaultWorkspaceId, joiner.userId, Date.now(), { readmitsRemoved: false })
+      }
+    }
     const invite = await this.#inviteFor(joiner.email, inviteCode)
     if (invite !== null) await this.#joinThrough(invite, joiner)
   }

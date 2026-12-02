@@ -88,6 +88,7 @@ export default /** @satisfies {import('../messages').Messages['client']} */ ({
       SIGN_IN_LOCKED: 'Too many wrong codes for this email today, so code sign-in is paused. Try again tomorrow, or sign in another way.',
       CODE_NOT_MAILED: "We couldn't send the code. Try again later.",
       INVALID_EMAIL: 'Enter a valid email, like name@example.com',
+      EMAIL_SIGN_IN_DISABLED: 'Email code sign-in is disabled by the deployment admin. Use single sign-on instead.',
     },
     unknownError: "Sign-in didn't work. Try again.",
     resend: 'Send again',
@@ -179,6 +180,10 @@ export default /** @satisfies {import('../messages').Messages['client']} */ ({
         alreadyMembers.length === 1 ? `${alreadyMembers[0]} is already a member.` : '',
         alreadyMembers.length > 1 ? `${alreadyMembers.join(', ')} are already members.` : '',
       ].filter(Boolean).join(' '),
+    },
+    deployment: {
+      saved: 'Saved deployment settings',
+      saveFailed: message => `Couldn't save deployment settings. ${message}`,
     },
   },
 })

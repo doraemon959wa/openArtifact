@@ -1,7 +1,9 @@
 import { ArtifactPath, CommentThread, parseLocale, PublicLinkPassword, WorkspaceDeletion, type ArtifactPage, type ArtifactSummary, type Invite } from '@open-artifact/core'
 import { ArtifactGate, type OpenedArtifact } from '../access/artifact-gate.ts'
 import type { ApiContext } from '../api/api-context.ts'
+import { DeploymentApi } from '../api/deployment-api.ts'
 import { INVITE_COOKIE } from '../auth/admission.ts'
+import { OpenArtifactAuth } from '../auth/open-artifact-auth.ts'
 import { WORKSPACE_COOKIE, type Identity } from '../auth/request-identity.ts'
 import { AgentGuide } from '../guide/agent-guide.ts'
 import { PersonalPages } from '../personal-pages.ts'
@@ -14,8 +16,8 @@ import { LoginPage } from './login-page.ts'
 import { MessagePages, type PasswordPrompt } from './message-pages.ts'
 import { PersonalPage } from './personal-page.ts'
 import { ProfileShareCard, ShareCard } from '../share/share-card.ts'
-import { SettingsPage, type SettingsUsage, type WorkspaceAdministration } from './settings-page.ts'
-import { SETTINGS_SECTIONS, type SettingsSection } from './settings-sections.ts'
+import { SettingsPage, type DeploymentSettingsModel, type SettingsUsage, type WorkspaceAdministration } from './settings-page.ts'
+import { ALL_SETTINGS_SECTIONS, type SettingsSection } from './settings-sections.ts'
 import { ViewerPage, type Byline, type OlderVersion, type ViewerModel } from './viewer-page.ts'
 
 const UNLOCK_COOKIE_SECONDS = 30 * 24 * 60 * 60
@@ -42,7 +44,7 @@ export class PageRoutes {
   async login(request: Request): Promise<Response> {
     const nextPath = PageRoutes.#safeNextPath(new URL(request.url).searchParams.get('next'), this.#context.appOrigin)
     if (await this.#context.identity()) return Response.redirect(new URL(nextPath, this.#context.appOrigin).toString(), 302)
-    return LoginPage.render(await this.#context.messages(), this.#context.auth.loginProviders, nextPath)
+    return LoginPage.render(await this.#context.messages(), this.#context.auth.loginProviders, nextPath, null, this.#context.auth.emailSignInEnabled)
   }
 
   /**
@@ -71,7 +73,7 @@ export class PageRoutes {
     if (!workspace) throw new Error(`Invite ${invite.inviteId} names workspace ${invite.workspaceId}, which does not exist`)
     const invitation = { inviterName: inviterNames.get(invite.invitedBy) ?? '', workspaceName: workspace.name, email: invite.email }
     const invitePath = new URL(request.url).pathname
-    const loginPage = LoginPage.render(await this.#context.messages(), this.#context.auth.loginProviders, invitePath, invitation)
+    const loginPage = LoginPage.render(await this.#context.messages(), this.#context.auth.loginProviders, invitePath, invitation, this.#context.auth.emailSignInEnabled)
     // The cookie only has to outlast signing up, so a link that never expires is kept for a day.
     const secondsLeft = invite.expiresAt === null ? DAY_SECONDS : Math.ceil((invite.expiresAt - Date.now()) / 1000)
     loginPage.headers.append('Set-Cookie', HttpCookies.serialize(INVITE_COOKIE, invite.code, { maxAgeSeconds: secondsLeft }, this.#isSecure(request)))
@@ -291,9 +293,12 @@ export class PageRoutes {
   async settings(request: Request, requestedSection: string | undefined): Promise<Response> {
     const identity = await this.#context.identity()
     if (!identity || this.#context.requestIdentity.usesAccessToken) return this.#redirectToLogin(request)
-    const section = SETTINGS_SECTIONS.find(candidate => candidate === requestedSection)
-    if (!section) return Response.redirect(new URL('/settings/agents', this.#context.appOrigin).toString(), 302)
-    return this.#settingsPage(identity, section)
+    const section = ALL_SETTINGS_SECTIONS.find(candidate => candidate === requestedSection)
+    const isInstanceAdmin = await this.#context.isInstanceAdmin(identity)
+    if (!section || (section === 'deployment' && !isInstanceAdmin)) {
+      return Response.redirect(new URL('/settings/agents', this.#context.appOrigin).toString(), 302)
+    }
+    return this.#settingsPage(identity, section, isInstanceAdmin)
   }
 
   // A live preview of each card on the page stands in for a screenshot; the browser loads it as the card nears the screen.
@@ -314,15 +319,39 @@ export class PageRoutes {
     return new Response(guide.file('llms-txt').content, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
   }
 
-  async #settingsPage(identity: Identity, section: SettingsSection): Promise<Response> {
-    const [accessTokens, members, administration, usage] = await Promise.all([
+  async #settingsPage(identity: Identity, section: SettingsSection, isInstanceAdmin: boolean): Promise<Response> {
+    const [accessTokens, members, administration, usage, deployment] = await Promise.all([
       this.#context.repositories.accessTokens.listForUser(identity.userId),
       this.#context.repositories.workspaces.listMembers(identity.membership.workspace.workspaceId),
       section === 'workspace' ? this.#workspaceAdministration(identity) : null,
       section === 'workspace' ? this.#workspaceUsage(identity.membership.workspace.workspaceId) : null,
+      section === 'deployment' && isInstanceAdmin ? this.#deploymentSettingsModel() : null,
     ])
     const guideFiles = new AgentGuide(this.#context.appOrigin, this.#settings.mcpUrl).files()
-    return SettingsPage.render({ m: await this.#context.messages(), identity, section, mcpUrl: this.#settings.mcpUrl, appOrigin: this.#context.appOrigin, accessTokens, guideFiles, members, administration, usage, now: Date.now() })
+    return SettingsPage.render({
+      m: await this.#context.messages(),
+      identity,
+      section,
+      mcpUrl: this.#settings.mcpUrl,
+      appOrigin: this.#context.appOrigin,
+      accessTokens,
+      guideFiles,
+      members,
+      administration,
+      usage,
+      isInstanceAdmin,
+      deployment,
+      now: Date.now(),
+    })
+  }
+
+  async #deploymentSettingsModel(): Promise<DeploymentSettingsModel> {
+    const sharedWorkspaces = await this.#context.repositories.workspaces.listShared()
+    return {
+      settings: DeploymentApi.viewOf(this.#context.deploymentConfig, this.#context.appOrigin),
+      workspaces: sharedWorkspaces.map(workspace => ({ workspaceId: workspace.workspaceId, name: workspace.name })),
+      hasOtherOAuthProviders: OpenArtifactAuth.hasSocialOAuthConfigured(this.#context.env),
+    }
   }
 
   async #workspaceUsage(workspaceId: string): Promise<SettingsUsage> {

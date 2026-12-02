@@ -5,12 +5,12 @@ const nextPath = loginCard.dataset.nextPath
 const errorNotice = document.getElementById('login-error')
 const emailStep = document.getElementById('email-step')
 const emailInput = document.getElementById('login-email')
-const sendButton = emailStep.querySelector('[type="submit"]')
+const sendButton = emailStep?.querySelector('[type="submit"]') ?? null
 const codeStep = document.getElementById('code-step')
-const codeBox = codeStep.querySelector('.login-code')
+const codeBox = codeStep?.querySelector('.login-code') ?? null
 const codeInput = document.getElementById('login-code')
-const codeCells = [...codeStep.querySelectorAll('.login-code__cell')]
-const resendButton = codeStep.querySelector('[data-resend]')
+const codeCells = codeStep ? [...codeStep.querySelectorAll('.login-code__cell')] : []
+const resendButton = codeStep?.querySelector('[data-resend]') ?? null
 const emailStepIntro = loginCard.querySelector('[data-email-step-intro]')
 const SEND_CODE_PATH = '/api/auth/sign-in/send-code'
 const CHECK_CODE_PATH = '/api/auth/sign-in/email-otp'
@@ -20,7 +20,7 @@ const PENDING_CODE_KEY = 'open-artifact.login.pending-code'
 // The server refuses an address it may not admit with this code; the refusal belongs under the email field.
 const EMAIL_NOT_ADMITTED = 'EMAIL_NOT_ADMITTED'
 const SIGN_IN_ERRORS = {
-  [EMAIL_NOT_ADMITTED]: emailInput.dataset.errorNotAdmitted,
+  ...(emailInput ? { [EMAIL_NOT_ADMITTED]: emailInput.dataset.errorNotAdmitted } : {}),
   ...m.client.login.errors,
 }
 
@@ -33,7 +33,7 @@ class SignInError extends Error {
 
 function showError(code) {
   const message = SIGN_IN_ERRORS[code] ?? m.client.login.unknownError
-  if (code === EMAIL_NOT_ADMITTED && !emailStep.hidden) {
+  if (code === EMAIL_NOT_ADMITTED && emailStep && emailInput && !emailStep.hidden) {
     Xxd.setFieldError(emailInput, message)
     emailInput.focus()
     return
@@ -44,8 +44,8 @@ function showError(code) {
 
 function clearErrors() {
   errorNotice.hidden = true
-  Xxd.setFieldError(emailInput, '')
-  delete codeBox.dataset.invalid
+  if (emailInput) Xxd.setFieldError(emailInput, '')
+  if (codeBox) delete codeBox.dataset.invalid
 }
 
 async function postAuth(path, body) {
@@ -162,57 +162,58 @@ async function checkCode() {
   }
 }
 
-emailStep.addEventListener('submit', async event => {
-  event.preventDefault()
-  const email = String(new FormData(emailStep).get('email')).trim()
-  clearErrors()
-  sendButton.disabled = true
-  sendButton.setAttribute('aria-busy', 'true')
-  try {
-    await postAuth(SEND_CODE_PATH, { email })
-    showCodeStep(email)
-  } catch (error) {
-    showError(error.code)
-  } finally {
-    sendButton.disabled = false
-    sendButton.removeAttribute('aria-busy')
-  }
-})
+if (emailStep && codeStep && emailInput && codeInput && sendButton && resendButton) {
+  emailStep.addEventListener('submit', async event => {
+    event.preventDefault()
+    const email = String(new FormData(emailStep).get('email')).trim()
+    clearErrors()
+    sendButton.disabled = true
+    sendButton.setAttribute('aria-busy', 'true')
+    try {
+      await postAuth(SEND_CODE_PATH, { email })
+      showCodeStep(email)
+    } catch (error) {
+      showError(error.code)
+    } finally {
+      sendButton.disabled = false
+      sendButton.removeAttribute('aria-busy')
+    }
+  })
 
-codeInput.addEventListener('input', () => {
-  codeInput.value = codeInput.value.replace(/\D/g, '').slice(0, codeCells.length)
-  clearErrors()
-  paintCode()
-  if (codeInput.value.length === codeCells.length) checkCode()
-})
-codeInput.addEventListener('focus', paintCode)
-codeInput.addEventListener('blur', paintCode)
-codeStep.addEventListener('submit', event => event.preventDefault())
-codeStep.querySelector('[data-change-email]').addEventListener('click', showEmailStep)
-
-resendButton.addEventListener('click', async () => {
-  clearErrors()
-  resendButton.disabled = true
-  try {
-    await postAuth(SEND_CODE_PATH, { email: codeSentTo })
-    codeInput.value = ''
-    codeInput.focus()
+  codeInput.addEventListener('input', () => {
+    codeInput.value = codeInput.value.replace(/\D/g, '').slice(0, codeCells.length)
+    clearErrors()
     paintCode()
-    pendingCode.remember(codeSentTo, Date.now())
-    resendCooldown.start()
-  } catch (error) {
-    resendButton.disabled = false
-    showError(error.code)
-  }
-})
+    if (codeInput.value.length === codeCells.length) checkCode()
+  })
+  codeInput.addEventListener('focus', paintCode)
+  codeInput.addEventListener('blur', paintCode)
+  codeStep.addEventListener('submit', event => event.preventDefault())
+  codeStep.querySelector('[data-change-email]').addEventListener('click', showEmailStep)
 
+  resendButton.addEventListener('click', async () => {
+    clearErrors()
+    resendButton.disabled = true
+    try {
+      await postAuth(SEND_CODE_PATH, { email: codeSentTo })
+      codeInput.value = ''
+      codeInput.focus()
+      paintCode()
+      pendingCode.remember(codeSentTo, Date.now())
+      resendCooldown.start()
+    } catch (error) {
+      resendButton.disabled = false
+      showError(error.code)
+    }
+  })
+}
+
+// Better Auth 1.7 registers both built-in social and genericOAuth OIDC providers under /api/auth/sign-in/social.
 for (const providerButton of document.querySelectorAll('[data-provider-id]')) {
   providerButton.addEventListener('click', async () => {
-    const { providerId, providerKind } = providerButton.dataset
-    const signInPath = providerKind === 'oidc' ? '/api/auth/sign-in/oauth2' : '/api/auth/sign-in/social'
-    const providerField = providerKind === 'oidc' ? { providerId } : { provider: providerId }
+    const { providerId } = providerButton.dataset
     try {
-      const { url } = await postAuth(signInPath, { ...providerField, callbackURL: nextPath })
+      const { url } = await postAuth('/api/auth/sign-in/social', { provider: providerId, callbackURL: nextPath })
       location.href = url
     } catch (error) {
       showError(error.code)
@@ -223,5 +224,5 @@ for (const providerButton of document.querySelectorAll('[data-provider-id]')) {
 // Only the error code is taken from the address, so a crafted link cannot put its own words on this page.
 const signInError = new URLSearchParams(location.search).get('error')
 const waitingFor = pendingCode.read()
-if (waitingFor) showCodeStep(waitingFor.email, waitingFor.sentAt)
+if (waitingFor && emailStep && codeStep) showCodeStep(waitingFor.email, waitingFor.sentAt)
 if (signInError) showError(signInError)

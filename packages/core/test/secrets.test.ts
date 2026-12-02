@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { AccessTokenSecret, PublicLinkPassword, SigningKey, UsercontentSignature } from '../src/secrets.ts'
+import { OidcDiscoveryUrl } from '../src/deployment-settings.ts'
+import { AccessTokenSecret, PublicLinkPassword, SecretBox, SigningKey, UsercontentSignature } from '../src/secrets.ts'
 
 const signingKey = new SigningKey('a-local-signing-key-of-at-least-32-chars')
 const usercontentSignature = new UsercontentSignature(signingKey)
@@ -51,5 +52,42 @@ describe('UsercontentSignature', () => {
 
   it('refuses a key too short to be secret', () => {
     expect(() => new SigningKey('short')).toThrow('at least 32')
+  })
+})
+
+describe('SecretBox', () => {
+  const key = 'test-auth-secret-material-at-least-32'
+
+  it('encrypts with a fresh IV each time and decrypts back to the original secret', async () => {
+    const first = await SecretBox.encrypt('oidc-client-secret-value', key)
+    const second = await SecretBox.encrypt('oidc-client-secret-value', key)
+
+    expect(first).toMatch(/^aes-gcm-v1\$/)
+    expect(first).not.toBe(second)
+    expect(first).not.toContain('oidc-client-secret-value')
+    expect(await SecretBox.decrypt(first, key)).toBe('oidc-client-secret-value')
+    expect(await SecretBox.decrypt(second, key)).toBe('oidc-client-secret-value')
+  })
+
+  it('rejects a wrong key or malformed payload', async () => {
+    const sealed = await SecretBox.encrypt('secret', key)
+
+    await expect(SecretBox.decrypt(sealed, 'different-key-material-at-least-32')).rejects.toThrow()
+    await expect(SecretBox.decrypt('plain$abc', key)).rejects.toThrow('unknown format')
+  })
+})
+
+describe('OidcDiscoveryUrl', () => {
+  it('appends the well-known suffix when given an issuer URL and keeps an already complete discovery URL', () => {
+    expect(OidcDiscoveryUrl.normalize('https://idp.example.com/tenant/v2.0')).toBe('https://idp.example.com/tenant/v2.0/.well-known/openid-configuration')
+    expect(OidcDiscoveryUrl.normalize('https://idp.example.com/tenant/v2.0/')).toBe('https://idp.example.com/tenant/v2.0/.well-known/openid-configuration')
+    expect(OidcDiscoveryUrl.normalize('https://idp.example.com/.well-known/openid-configuration')).toBe('https://idp.example.com/.well-known/openid-configuration')
+    expect(OidcDiscoveryUrl.normalize('http://localhost:9000/issuer')).toBe('http://localhost:9000/issuer/.well-known/openid-configuration')
+  })
+
+  it('rejects non-https remote URLs and blank input', () => {
+    expect(OidcDiscoveryUrl.normalize('')).toBeNull()
+    expect(OidcDiscoveryUrl.normalize('not-a-url')).toBeNull()
+    expect(OidcDiscoveryUrl.normalize('http://idp.example.com/issuer')).toBeNull()
   })
 })

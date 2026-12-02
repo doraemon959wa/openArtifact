@@ -4,6 +4,7 @@ import type { ArtifactAccessRepository } from './artifact-access-repository.ts'
 import type { ArtifactRepository } from './artifact-repository.ts'
 import type { AuditLog } from './audit-log.ts'
 import type { CommentRepository } from './comment-repository.ts'
+import type { DeploymentSettingsRepository } from './deployment-settings.ts'
 import type { NotificationRepository } from './notification-repository.ts'
 import type { ProfileRepository } from './profile-repository.ts'
 import type { InviteRepository } from './invite-repository.ts'
@@ -32,4 +33,5 @@ export interface Repositories {
   outboundMail: OutboundMailLog
   publishLog: PublishLog
   abuseReports: AbuseReports
+  deploymentSettings: DeploymentSettingsRepository
 }

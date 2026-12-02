@@ -135,3 +135,34 @@ export class UsercontentSignature {
     return `usercontent:${artifactId}:${version}:${expiresAt}`
   }
 }
+
+const SECRET_BOX_SCHEME = 'aes-gcm-v1'
+const SECRET_BOX_IV_BYTES = 12
+const decoder = new TextDecoder()
+
+/**
+ * Encrypts deployment-level secrets (such as an OIDC client secret stored in the database) with AES-256-GCM
+ * using a key derived from the deployment's auth secret, so a database dump alone does not expose them.
+ */
+export class SecretBox {
+  static async encrypt(plaintext: string, keyMaterial: string): Promise<string> {
+    const key = await SecretBox.#deriveKey(keyMaterial)
+    const iv = randomBytes(SECRET_BOX_IV_BYTES)
+    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(plaintext))
+    return [SECRET_BOX_SCHEME, base64UrlOf(iv), base64UrlOf(new Uint8Array(ciphertext))].join('$')
+  }
+
+  static async decrypt(sealed: string, keyMaterial: string): Promise<string> {
+    const [scheme, ivText, ciphertextText] = sealed.split('$')
+    if (scheme !== SECRET_BOX_SCHEME || !ivText || !ciphertextText) throw new Error('Sealed secret has an unknown format')
+    const key = await SecretBox.#deriveKey(keyMaterial)
+    const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytesOfBase64Url(ivText) }, key, bytesOfBase64Url(ciphertextText))
+    return decoder.decode(plaintext)
+  }
+
+  static async #deriveKey(keyMaterial: string): Promise<CryptoKey> {
+    if (keyMaterial.length < 16) throw new Error('Secret box key material must be at least 16 characters')
+    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(`open-artifact:secret-box:v1:${keyMaterial}`))
+    return crypto.subtle.importKey('raw', digest, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt'])
+  }
+}

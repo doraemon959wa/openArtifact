@@ -66,6 +66,8 @@ export interface WorkspaceMember extends UserProfile {
  */
 export interface WorkspaceRepository {
   findWorkspace(workspaceId: string): Promise<Workspace | null>
+  /** All live non-personal workspaces in this deployment, oldest first. */
+  listShared(): Promise<Workspace[]>
   /** The workspaces the user belongs to now, their personal workspace first, then in the order they joined. */
   membershipsOf(userId: string): Promise<Membership[]>
   /**
@@ -104,6 +106,8 @@ export interface WorkspaceRepository {
 
 export interface UserDirectory {
   hasAnyUser(): Promise<boolean>
+  /** The earliest registered user in this deployment, used as the default instance admin when none are configured. */
+  firstUserId(): Promise<string | null>
   profilesOf(userIds: string[]): Promise<Map<string, UserProfile>>
   findByEmail(email: string): Promise<UserProfile | null>
   setLocale(userId: string, locale: Locale): Promise<void>

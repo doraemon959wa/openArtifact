@@ -1,8 +1,8 @@
 // @ts-check
 export default {
-  sections: { profile: '个人资料', agents: 'Agent 接入', members: '成员', workspace: '工作区设置' },
+  sections: { profile: '个人资料', agents: 'Agent 接入', members: '成员', workspace: '工作区设置', deployment: '部署设置' },
   topBarContext: '/ 设置',
-  sidebar: { label: '设置分类', personal: '个人', back: '返回工作区' },
+  sidebar: { label: '设置分类', personal: '个人', instance: '实例', back: '返回工作区' },
   save: '保存',
   actions: '操作',
   agents: {
@@ -180,6 +180,41 @@ export default {
         /** @param {{ actor: string }} p */
         'workspace.restored': ({ actor }) => `${actor} 恢复了工作区`,
       },
+    },
+  },
+  deployment: {
+    description: '管理整个 Open Artifact 实例的单点登录、登录方式与新成员默认工作区。保存后立即生效，优先于环境变量。',
+    oidc: {
+      title: 'OIDC 单点登录（SSO）',
+      enableLabel: '启用 OIDC 单点登录',
+      enableHelp: '兼容 Microsoft Entra ID（Azure AD）、Okta、Keycloak、Auth0 等标准 OIDC 身份提供商。',
+      displayNameLabel: '登录按钮名称',
+      displayNamePlaceholder: '例如 Microsoft SSO 或 公司账号',
+      displayNameHelp: '显示在登录页按钮上；留空则显示「公司账号」。',
+      discoveryUrlLabel: 'Discovery URL 或 Issuer URL',
+      discoveryUrlHelp: '填写完整的 .well-known/openid-configuration 地址，或直接填 Issuer URL（如 https://login.microsoftonline.com/<tenant-id>/v2.0），保存时会自动补齐。',
+      clientIdLabel: 'Client ID',
+      clientSecretLabel: 'Client Secret',
+      clientSecretPlaceholder: '输入应用的 Client Secret',
+      clientSecretKeepPlaceholder: '已保存密钥；留空则保持不变',
+      clientSecretHelp: '密钥会使用部署密钥加密后保存在数据库中，不会以明文回显。',
+      clientSecretSavedHelp: '已安全保存密钥。留空保存可继续沿用现有密钥，输入新值将覆盖。',
+      clearSecret: '清除已保存的 Client Secret',
+      callbackUrlLabel: '回调地址（Redirect URI）',
+      callbackUrlHelp: '在身份提供商的应用配置中将此地址添加为 Web 重定向 URI（启用 Authorization Code + PKCE）。',
+      copyCallback: '复制',
+      callbackCopied: '已复制回调地址',
+    },
+    signIn: {
+      title: '登录方式',
+      disableEmailLabel: '禁用邮箱验证码登录（仅允许 SSO / OAuth）',
+      disableEmailHelp: '开启后登录页只显示 SSO / OAuth 按钮，并关闭邮箱验证码接口。为防止无法登录，需至少启用一种 SSO 或 OAuth 方式。',
+    },
+    defaultWorkspace: {
+      title: '新用户默认工作区',
+      label: '首次登录自动加入',
+      help: '选择共享工作区后，新同事直接通过主域名登录时会自动以成员身份加入并默认进入该工作区；主动退出或被移除的成员不会被重新拉回。',
+      none: '不自动加入（仅个人工作区）',
     },
   },
 }

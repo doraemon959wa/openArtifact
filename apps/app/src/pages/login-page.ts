@@ -24,10 +24,12 @@ export interface LoginInvitation {
 
 export class LoginPage {
   /** `nextPath` is where to land after sign-in; only same-site paths are accepted. */
-  static render(m: Messages, providers: LoginProvider[], nextPath: string, invitation: LoginInvitation | null = null): Response {
-    // Every provider button is outlined, so the one filled button on the card is the email form's.
+  static render(m: Messages, providers: LoginProvider[], nextPath: string, invitation: LoginInvitation | null = null, emailSignInEnabled = true): Response {
+    const showEmailForm = emailSignInEnabled || providers.length === 0
+    // Every provider button is outlined when the email form is present; in SSO-only mode, the provider button is primary.
+    const providerVariant = showEmailForm ? html`` : html` data-variant="primary"`
     const providerButtons = providers.map(provider =>
-      html`<button type="button" class="xxd-btn login-provider" data-block data-provider-id="${provider.providerId}" data-provider-kind="${provider.kind}">${PROVIDER_MARKS[provider.providerId] ?? PageShell.icon('LockKeyhole')}${m.login.signInWith(provider.label ?? m.login.companySso)}</button>`)
+      html`<button type="button" class="xxd-btn login-provider"${providerVariant} data-block data-provider-id="${provider.providerId}" data-provider-kind="${provider.kind}">${PROVIDER_MARKS[provider.providerId] ?? PageShell.icon('LockKeyhole')}${m.login.signInWith(provider.label ?? m.login.companySso)}</button>`)
     const body = html`<div class="login-page">
   <section class="login-story" data-theme="dark">
     ${PageShell.brandLink()}
@@ -43,10 +45,12 @@ export class LoginPage {
     <div class="login-panel__locale">${PageShell.localeSwitch(m)}</div>
     <div class="xxd-auth login-card" data-next-path="${nextPath}">
       <h2 class="xxd-auth__name">${m.login.heading}</h2>
-      ${invitation ? LoginPage.#invitationBanner(m, invitation) : html`<p class="xxd-auth__line" data-email-step-intro>${m.login.intro}</p>`}
+      ${invitation ? LoginPage.#invitationBanner(m, invitation) : showEmailForm ? html`<p class="xxd-auth__line" data-email-step-intro>${m.login.intro}</p>` : ''}
       ${nextPath !== '/' && !invitation ? html`<div class="xxd-banner login-gate" data-size="sm" role="status">${PageShell.icon('Lock')}<p class="xxd-banner__text">${m.login.returnsToPage}</p></div>` : ''}
       <div class="xxd-banner" data-tone="danger" id="login-error" role="alert" hidden>${PageShell.icon('TriangleAlert')}<p class="xxd-banner__text" data-error-text></p></div>
-      <form id="email-step" data-xxd-validate>
+      ${
+        showEmailForm
+          ? html`<form id="email-step" data-xxd-validate>
         ${providers.length > 0 ? html`${providerButtons}<div class="xxd-auth__or">${m.login.orWithEmail}</div>` : ''}
         <div class="xxd-field">
           <label class="xxd-label" for="login-email">${m.login.emailLabel}</label>
@@ -61,7 +65,9 @@ export class LoginPage {
           <input id="login-code" class="login-code__input" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="${SIGN_IN_CODE_DIGITS}" aria-label="${m.login.codeLabel}" required>
         </div>
         <div class="login-code__resend"><span>${m.login.noMail}</span><button type="button" class="xxd-link" data-resend></button></div>
-      </form>
+      </form>`
+          : html`<div class="xxd-stack login-providers">${providerButtons}</div>`
+      }
     </div>
   </main>
 </div>`

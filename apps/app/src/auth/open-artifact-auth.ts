@@ -8,6 +8,7 @@ import { messagesFor, type Messages } from '../i18n/messages.ts'
 import { fallbackLocaleOf, requestLocaleSignals, resolveLocale } from '../i18n/resolve-locale.ts'
 import { People } from '../people.ts'
 import { Admission, INVITE_COOKIE } from './admission.ts'
+import { DeploymentConfigResolver, type EffectiveDeploymentConfig, type EffectiveOidcConfig } from './deployment-config.ts'
 import type { Mailer } from './mailer.ts'
 import { SignInGuesses } from './sign-in-guesses.ts'
 
@@ -68,6 +69,7 @@ export class OpenArtifactAuth {
 
   readonly #auth: BetterAuthInstance
   readonly #loginProviders: LoginProvider[]
+  readonly #emailSignInEnabled: boolean
   readonly #admission: Admission
   readonly #repositories: Repositories
   readonly #mailer: Mailer
@@ -75,8 +77,16 @@ export class OpenArtifactAuth {
   readonly #appOrigin: string
   readonly #guesses: SignInGuesses
 
-  constructor(env: AppEnv, appOrigin: string, mailer: Mailer, repositories: Repositories, admission: Admission) {
-    this.#loginProviders = OpenArtifactAuth.#configuredProviders(env)
+  constructor(
+    env: AppEnv,
+    appOrigin: string,
+    mailer: Mailer,
+    repositories: Repositories,
+    admission: Admission,
+    deploymentConfig: EffectiveDeploymentConfig = DeploymentConfigResolver.fromEnv(env),
+  ) {
+    this.#loginProviders = OpenArtifactAuth.#configuredProviders(env, deploymentConfig.oidc)
+    this.#emailSignInEnabled = !(deploymentConfig.disableEmailSignIn && this.#loginProviders.length > 0)
     this.#fallbackLocale = fallbackLocaleOf(env)
     this.#appOrigin = appOrigin
     this.#guesses = new SignInGuesses(repositories.signInCodeFailures)
@@ -102,7 +112,7 @@ export class OpenArtifactAuth {
             throw new Error(`sign-in codes are mailed through ${OpenArtifactAuth.SEND_CODE_PATH}`)
           },
         }),
-        ...OpenArtifactAuth.#companySso(env),
+        ...OpenArtifactAuth.#companySso(deploymentConfig.oidc),
       ],
       databaseHooks: {
         user: {
@@ -154,8 +164,15 @@ export class OpenArtifactAuth {
     return this.#loginProviders
   }
 
+  get emailSignInEnabled(): boolean {
+    return this.#emailSignInEnabled
+  }
+
   handle(request: Request): Promise<Response> {
     const path = request.method === 'POST' ? new URL(request.url).pathname : null
+    if (!this.#emailSignInEnabled && (path === OpenArtifactAuth.SEND_CODE_PATH || path === OpenArtifactAuth.CHECK_CODE_PATH)) {
+      return Promise.resolve(Response.json({ code: 'EMAIL_SIGN_IN_DISABLED', message: 'email sign-in is disabled; use SSO' }, { status: 403 }))
+    }
     if (path === OpenArtifactAuth.SEND_CODE_PATH) return this.#sendSignInCode(request)
     if (path === OpenArtifactAuth.CHECK_CODE_PATH) return this.#checkSignInCode(request)
     return this.#auth.handler(request)
@@ -213,16 +230,16 @@ export class OpenArtifactAuth {
     }
   }
 
-  static #companySso(env: AppEnv) {
-    if (!OpenArtifactAuth.#companySsoConfigured(env)) return []
+  static #companySso(oidc: EffectiveOidcConfig) {
+    if (!OpenArtifactAuth.#companySsoConfigured(oidc)) return []
     return [
       genericOAuth({
         config: [
           {
             providerId: OIDC_PROVIDER_ID,
-            discoveryUrl: env.OIDC_DISCOVERY_URL as string,
-            clientId: env.OIDC_CLIENT_ID as string,
-            clientSecret: env.OIDC_CLIENT_SECRET as string,
+            discoveryUrl: oidc.discoveryUrl as string,
+            clientId: oidc.clientId as string,
+            clientSecret: oidc.clientSecret as string,
             scopes: ['openid', 'email', 'profile'],
             pkce: true,
           },
@@ -231,16 +248,20 @@ export class OpenArtifactAuth {
     ]
   }
 
-  static #configuredProviders(env: AppEnv): LoginProvider[] {
+  static #configuredProviders(env: AppEnv, oidc: EffectiveOidcConfig): LoginProvider[] {
     const providers: LoginProvider[] = []
-    if (OpenArtifactAuth.#companySsoConfigured(env)) providers.push({ providerId: OIDC_PROVIDER_ID, label: env.OIDC_DISPLAY_NAME ?? null, kind: 'oidc' })
+    if (OpenArtifactAuth.#companySsoConfigured(oidc)) providers.push({ providerId: OIDC_PROVIDER_ID, label: oidc.displayName ?? null, kind: 'oidc' })
     if (OpenArtifactAuth.#githubConfigured(env)) providers.push({ providerId: 'github', label: 'GitHub', kind: 'social' })
     if (OpenArtifactAuth.#googleConfigured(env)) providers.push({ providerId: 'google', label: 'Google', kind: 'social' })
     return providers
   }
 
-  static #companySsoConfigured(env: AppEnv): boolean {
-    return Boolean(env.OIDC_DISCOVERY_URL && env.OIDC_CLIENT_ID && env.OIDC_CLIENT_SECRET)
+  static hasSocialOAuthConfigured(env: AppEnv): boolean {
+    return OpenArtifactAuth.#githubConfigured(env) || OpenArtifactAuth.#googleConfigured(env)
+  }
+
+  static #companySsoConfigured(oidc: EffectiveOidcConfig): boolean {
+    return Boolean(oidc.enabled && oidc.discoveryUrl && oidc.clientId && oidc.clientSecret)
   }
 
   static #githubConfigured(env: AppEnv): boolean {

@@ -5,6 +5,7 @@ import { CloudflareArtifactAccessRepository } from './cloudflare-artifact-access
 import { CloudflareArtifactRepository } from './cloudflare-artifact-repository.ts'
 import { CloudflareAuditLog } from './cloudflare-audit-log.ts'
 import { CloudflareCommentRepository } from './cloudflare-comment-repository.ts'
+import { CloudflareDeploymentSettings } from './cloudflare-deployment-settings.ts'
 import { CloudflareNotificationRepository } from './cloudflare-notification-repository.ts'
 import { CloudflareInviteRepository } from './cloudflare-invite-repository.ts'
 import { CloudflareOutboundMailLog } from './cloudflare-outbound-mail-log.ts'
@@ -33,5 +34,6 @@ export function cloudflareRepositories(db: D1Database, files: R2Bucket): Reposit
     outboundMail: new CloudflareOutboundMailLog(db),
     publishLog: new CloudflarePublishLog(db),
     abuseReports: new CloudflareAbuseReports(db),
+    deploymentSettings: new CloudflareDeploymentSettings(db),
   }
 }
