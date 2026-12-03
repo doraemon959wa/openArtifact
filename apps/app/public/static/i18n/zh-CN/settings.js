@@ -126,6 +126,13 @@ export default {
       sharedDataSize: ({ usedMb, maxMb }) => `${usedMb.toLocaleString('zh-CN', { maximumFractionDigits: 1 })} MB / ${maxMb} MB`,
       /** @param {{ maxArtifacts: number, maxGb: number, maxSharedDataMb: number }} limits */
       help: ({ maxArtifacts, maxGb, maxSharedDataMb }) => `每个工作区最多 ${maxArtifacts.toLocaleString('zh-CN')} 个页面、${maxGb} GB 文件（每个版本的文件都算）和 ${maxSharedDataMb} MB 共享数据（页面为访客保存的数据）。删除的页面立即不占数量，但它的文件和数据要到 30 天后彻底清除，或在「最近删除」里永久删除后，才释放空间。`,
+      quotas: {
+        title: '调整本工作区配额',
+        help: '仅实例管理员可见。留空则使用默认值；保存后立即生效。',
+        artifactsLabel: '页面上限（个）',
+        filesLabel: '文件上限（GB）',
+        sharedDataLabel: '共享数据上限（MB）',
+      },
     },
     lifecycle: {
       title: '离开或删除',

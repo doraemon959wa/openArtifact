@@ -15,12 +15,21 @@ export type MembershipChange = 'changed' | 'last_admin' | 'not_member' | 'person
  */
 export type JoinResult = { status: 'joined'; membership: Membership } | { status: 'already_member'; membership: Membership } | { status: 'removed' }
 
+/** Optional per-workspace quota overrides; null values inherit the default limits. */
+export interface WorkspaceQuotaOverrides {
+  maxActiveArtifacts: number | null
+  maxFileBytes: number | null
+  maxSharedDataBytes: number | null
+}
+
 export interface Workspace {
   workspaceId: string
   name: string
   publicLinksEnabled: boolean
   /** The person whose personal workspace this is; null for every other workspace. */
   personalOf: string | null
+  /** Optional per-workspace quota overrides; omitted or null fields fall back to default limits. */
+  quotas?: WorkspaceQuotaOverrides
 }
 
 /** A workspace an admin deleted: gone for everyone at once, restorable by its admins until the purge. */
@@ -86,6 +95,7 @@ export interface WorkspaceRepository {
   listMembers(workspaceId: string): Promise<WorkspaceMember[]>
   rename(workspaceId: string, name: string): Promise<void>
   setPublicLinksEnabled(workspaceId: string, enabled: boolean): Promise<void>
+  setQuotas(workspaceId: string, quotas: WorkspaceQuotaOverrides): Promise<void>
   changeRole(workspaceId: string, userId: string, role: WorkspaceRole): Promise<MembershipChange>
   /** Ends the membership, revokes the person's API tokens for the workspace and drops their grants on its artifacts. */
   removeMember(workspaceId: string, userId: string, removedAt: number): Promise<MembershipChange>

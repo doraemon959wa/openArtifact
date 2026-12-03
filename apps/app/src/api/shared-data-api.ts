@@ -1,10 +1,10 @@
-import type { SharedDataBudget, SharedDocument } from '@open-artifact/core'
+import type { SharedDataBudget, SharedDataBudgets, SharedDocument } from '@open-artifact/core'
 import type { Identity } from '../auth/request-identity.ts'
 import { HttpError } from '../http-error.ts'
 import { SenderNetwork } from '../sender-network.ts'
 import type { ApiContext } from './api-context.ts'
 import { JsonBody } from './json-body.ts'
-import { SHARED_DATA_BUDGETS } from './publish-limits.ts'
+import { SHARED_DATA_BUDGETS, workspaceLimitsOf } from './publish-limits.ts'
 
 /** Who may change shared data how often: visitors who are not signed in per sender network, people signed in each on their own. */
 export interface SharedDataWriteLimiters {
@@ -38,7 +38,7 @@ export class SharedDataApi {
   async putDocument(request: Request, artifactId: string, collection: string, documentId: string): Promise<Response> {
     const identity = await this.#context.identity()
     await this.#ensureWriterAllowed(request, identity)
-    await this.#context.gate.require(artifactId, identity, request, 'canWriteSharedData', 'change the data of this artifact')
+    const opened = await this.#context.gate.require(artifactId, identity, request, 'canWriteSharedData', 'change the data of this artifact')
     const requestBody = await JsonBody.of(request)
     const documentData = requestBody.raw('data')
     if (documentData === undefined) throw HttpError.badRequest('data is required')
@@ -46,14 +46,16 @@ export class SharedDataApi {
     if (documentBytes > MAX_DOCUMENT_BYTES) throw HttpError.tooLarge(`a document must be at most ${MAX_DOCUMENT_BYTES / 1024} KB`)
     const validCollection = SharedDataApi.#validName('collection', collection)
     const validDocumentId = SharedDataApi.#validName('document id', documentId)
-    const write = await this.#context.repositories.sharedData.putDocument(artifactId, validCollection, validDocumentId, documentData, identity?.userId ?? null, SHARED_DATA_BUDGETS)
+    const workspace = await this.#context.repositories.workspaces.findWorkspace(opened.summary.workspaceId)
+    const budgets: SharedDataBudgets = { ...SHARED_DATA_BUDGETS, workspaceBytes: workspaceLimitsOf(workspace).sharedDataBytes }
+    const write = await this.#context.repositories.sharedData.putDocument(artifactId, validCollection, validDocumentId, documentData, identity?.userId ?? null, budgets)
     switch (write.status) {
       case 'saved': {
         const names = await this.#context.people.namesOf([write.document.createdBy, write.document.updatedBy])
         return Response.json({ document: SharedDataApi.#documentJson(write.document, names) })
       }
       case 'over_budget':
-        throw SharedDataApi.#overBudget(write.budget)
+        throw SharedDataApi.#overBudget(write.budget, budgets)
       case 'not_found':
         throw HttpError.notFound(`artifact ${artifactId}`)
     }
@@ -83,9 +85,9 @@ export class SharedDataApi {
     if (!success) throw new HttpError(429, 'rate_limited', 'too many changes to shared data from this network; wait a minute and try again')
   }
 
-  static #overBudget(budget: SharedDataBudget): HttpError {
-    const { artifactDocuments, artifactBytes, workspaceBytes, deploymentBytes } = SHARED_DATA_BUDGETS
-    const megabytes = (bytes: number) => `${bytes / 1024 ** 2} MB`
+  static #overBudget(budget: SharedDataBudget, budgets: SharedDataBudgets): HttpError {
+    const { artifactDocuments, artifactBytes, workspaceBytes, deploymentBytes } = budgets
+    const megabytes = (bytes: number) => `${Math.round((bytes / 1024 ** 2) * 10) / 10} MB`
     switch (budget) {
       case 'artifact':
         return new HttpError(

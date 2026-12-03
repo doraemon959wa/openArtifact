@@ -184,6 +184,8 @@
 .deployment-fields { width: 100%; max-width: 560px; }
 .deployment-fields .xxd-clipboard code { overflow-wrap: anywhere; }
 .deployment-clear-secret { margin-top: var(--space-1); font-size: var(--text-sm); color: var(--muted); cursor: pointer; }
+.workspace-quotas-form { width: 100%; margin-top: var(--space-2); }
+.workspace-quotas__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3); }
 /* Settings sections stand apart from each other the same way on every settings page. */
 .settings-flow > * + * { margin-top: var(--space-6); }
 .settings-flow > .xxd-page-header + * { margin-top: 0; }

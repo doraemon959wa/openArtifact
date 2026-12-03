@@ -1,13 +1,19 @@
-import { WORKSPACE_ROLES, WorkspaceDeletion, type Membership, type MembershipChange } from '@open-artifact/core'
+import { WORKSPACE_ROLES, WorkspaceDeletion, type Membership, type MembershipChange, type WorkspaceQuotaOverrides } from '@open-artifact/core'
 import { WORKSPACE_COOKIE, type Identity } from '../auth/request-identity.ts'
 import { HttpCookies } from '../http-cookies.ts'
 import { HttpError } from '../http-error.ts'
 import { People } from '../people.ts'
 import type { ApiContext } from './api-context.ts'
 import { JsonBody } from './json-body.ts'
+import { workspaceLimitsOf } from './publish-limits.ts'
 
 const MAX_NAME_LENGTH = 60
 const MAX_WORKSPACE_NAME_LENGTH = 40
+const MAX_ARTIFACTS_LIMIT = 1_000_000
+const MAX_FILE_GB_LIMIT = 10_240
+const MAX_SHARED_DATA_MB_LIMIT = 5_120
+const GIB = 1024 ** 3
+const MIB = 1024 ** 2
 const YEAR_SECONDS = 365 * 24 * 60 * 60
 const AUDIT_PAGE_SIZE = 50
 /** Workspaces one person may create, besides their personal one; a deleted one counts until it is purged. */
@@ -198,6 +204,47 @@ export class WorkspaceApi {
     if (name !== workspace.name) await this.#renameWorkspace(identity, name)
     await this.#context.repositories.workspaces.setPublicLinksEnabled(workspace.workspaceId, publicLinksEnabled)
     return Response.json({ name, publicLinksEnabled })
+  }
+
+  /** Instance admins can adjust per-workspace artifact, file, and shared-data quotas; null resets a field to default. */
+  async updateQuotas(request: Request): Promise<Response> {
+    const identity = await this.#context.requireInstanceAdmin('change workspace quotas')
+    const requestBody = await JsonBody.of(request)
+    const workspace = identity.membership.workspace
+    const current = workspace.quotas ?? { maxActiveArtifacts: null, maxFileBytes: null, maxSharedDataBytes: null }
+    const maxActiveArtifacts = requestBody.has('maxActiveArtifacts')
+      ? WorkspaceApi.#optionalPositiveInt(requestBody.raw('maxActiveArtifacts'), 'maxActiveArtifacts', MAX_ARTIFACTS_LIMIT)
+      : current.maxActiveArtifacts
+    const maxFileGb = requestBody.has('maxFileGb')
+      ? WorkspaceApi.#optionalPositiveNumber(requestBody.raw('maxFileGb'), 'maxFileGb', MAX_FILE_GB_LIMIT)
+      : undefined
+    const maxSharedDataMb = requestBody.has('maxSharedDataMb')
+      ? WorkspaceApi.#optionalPositiveNumber(requestBody.raw('maxSharedDataMb'), 'maxSharedDataMb', MAX_SHARED_DATA_MB_LIMIT)
+      : undefined
+    const quotas: WorkspaceQuotaOverrides = {
+      maxActiveArtifacts,
+      maxFileBytes: maxFileGb === undefined ? current.maxFileBytes : maxFileGb === null ? null : Math.round(maxFileGb * GIB),
+      maxSharedDataBytes: maxSharedDataMb === undefined ? current.maxSharedDataBytes : maxSharedDataMb === null ? null : Math.round(maxSharedDataMb * MIB),
+    }
+    await this.#context.repositories.workspaces.setQuotas(workspace.workspaceId, quotas)
+    const effective = workspaceLimitsOf({ quotas })
+    return Response.json({ quotas, effective })
+  }
+
+  static #optionalPositiveInt(value: unknown, field: string, max: number): number | null {
+    if (value === null || value === '') return null
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > max) {
+      throw HttpError.fieldInvalid(field, `${field} must be an integer between 1 and ${max}`)
+    }
+    return value
+  }
+
+  static #optionalPositiveNumber(value: unknown, field: string, max: number): number | null {
+    if (value === null || value === '') return null
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > max) {
+      throw HttpError.fieldInvalid(field, `${field} must be a positive number up to ${max}`)
+    }
+    return value
   }
 
   async #renameWorkspace(admin: Identity, name: string): Promise<void> {

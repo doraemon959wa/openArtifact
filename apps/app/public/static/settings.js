@@ -547,6 +547,42 @@ function wireWorkspaceLifecycle() {
   }
 }
 
+function wireWorkspaceQuotasForm() {
+  const form = document.getElementById('workspace-quotas-form')
+  if (!form) return
+  const fieldInputs = {
+    maxActiveArtifacts: document.getElementById('quota-max-artifacts'),
+    maxFileGb: document.getElementById('quota-max-file-gb'),
+    maxSharedDataMb: document.getElementById('quota-max-shared-mb'),
+  }
+  const parseOptionalNumber = input => {
+    const raw = input.value.trim()
+    if (raw === '') return null
+    return Number(raw)
+  }
+  form.addEventListener('submit', async event => {
+    event.preventDefault()
+    for (const input of Object.values(fieldInputs)) Xxd.setFieldError(input, '')
+    const saveButton = form.querySelector('[type="submit"]')
+    saveButton.disabled = true
+    const payload = {
+      maxActiveArtifacts: parseOptionalNumber(fieldInputs.maxActiveArtifacts),
+      maxFileGb: parseOptionalNumber(fieldInputs.maxFileGb),
+      maxSharedDataMb: parseOptionalNumber(fieldInputs.maxSharedDataMb),
+    }
+    try {
+      await Xxd.runBusy(saveButton, () => api('/api/workspace/quotas', { method: 'PATCH', body: payload }))
+      Xxd.toast(m.client.settings.quotas.saved, { tone: 'success' })
+      location.reload()
+    } catch (error) {
+      const targetInput = error.field ? fieldInputs[error.field] : null
+      if (targetInput) showFieldError(targetInput, error)
+      else Xxd.toast(m.client.settings.quotas.saveFailed(userMessageOf(error)), { tone: 'danger' })
+      saveButton.disabled = false
+    }
+  })
+}
+
 function wireDeploymentSettings() {
   const form = document.getElementById('deployment-settings-form')
   if (!form) return
@@ -602,4 +638,5 @@ wireMemberAdministration()
 wireInvites()
 wireContentAdministration()
 wireWorkspaceLifecycle()
+wireWorkspaceQuotasForm()
 wireDeploymentSettings()

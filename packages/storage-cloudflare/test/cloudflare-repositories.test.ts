@@ -173,6 +173,33 @@ describe('CloudflareWorkspaceRepository', () => {
     expect(await workspaceRepository.findWorkspace('workspace-unknown')).toBeNull()
     await workspaceRepository.setPublicLinksEnabled(workspace.workspaceId, true)
   })
+
+  it('persists and clears optional per-workspace quota overrides', async () => {
+    const adminId = await addUser('Lin')
+    const { workspace } = await joinedTeam(adminId)
+
+    expect(workspace.quotas).toEqual({ maxActiveArtifacts: null, maxFileBytes: null, maxSharedDataBytes: null })
+
+    await workspaceRepository.setQuotas(workspace.workspaceId, {
+      maxActiveArtifacts: 5000,
+      maxFileBytes: 10 * 1024 ** 3,
+      maxSharedDataBytes: 200 * 1024 ** 2,
+    })
+    const updated = await workspaceRepository.findWorkspace(workspace.workspaceId)
+    expect(updated?.quotas).toEqual({
+      maxActiveArtifacts: 5000,
+      maxFileBytes: 10 * 1024 ** 3,
+      maxSharedDataBytes: 200 * 1024 ** 2,
+    })
+
+    await workspaceRepository.setQuotas(workspace.workspaceId, {
+      maxActiveArtifacts: null,
+      maxFileBytes: null,
+      maxSharedDataBytes: null,
+    })
+    const reset = await workspaceRepository.findWorkspace(workspace.workspaceId)
+    expect(reset?.quotas).toEqual({ maxActiveArtifacts: null, maxFileBytes: null, maxSharedDataBytes: null })
+  })
 })
 
 describe('CloudflareUserDirectory', () => {

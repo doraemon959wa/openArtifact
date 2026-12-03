@@ -114,6 +114,13 @@ export default /** @satisfies {import('../messages').Messages['settings']} */ ({
       filesSize: ({ usedMb, maxGb }) => `${usedMb.toLocaleString('en', { maximumFractionDigits: 1 })} MB of ${maxGb} GB`,
       sharedDataSize: ({ usedMb, maxMb }) => `${usedMb.toLocaleString('en', { maximumFractionDigits: 1 })} MB of ${maxMb} MB`,
       help: ({ maxArtifacts, maxGb, maxSharedDataMb }) => `A workspace holds up to ${maxArtifacts.toLocaleString('en')} artifacts, ${maxGb} GB of files, every version's files included, and ${maxSharedDataMb} MB of shared data, the data pages keep for their visitors. A removed artifact stops counting toward the number at once, but its files and data keep their space until it's purged 30 days later, or until you delete it forever under Recently deleted.`,
+      quotas: {
+        title: 'Adjust quotas for this workspace',
+        help: 'Visible only to instance admins. Leave blank to use the default limit; changes take effect at once.',
+        artifactsLabel: 'Artifact limit',
+        filesLabel: 'File storage (GB)',
+        sharedDataLabel: 'Shared data (MB)',
+      },
     },
     lifecycle: {
       title: 'Leave or delete',

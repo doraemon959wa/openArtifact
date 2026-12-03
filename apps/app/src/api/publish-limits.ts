@@ -1,15 +1,31 @@
-import type { ArtifactFile, Repositories, SharedDataBudgets, WorkspaceUsage } from '@open-artifact/core'
+import type { ArtifactFile, Repositories, SharedDataBudgets, Workspace, WorkspaceUsage } from '@open-artifact/core'
 import { HttpError } from '../http-error.ts'
 
 /**
- * How much one workspace may hold; the settings page shows the same numbers. Files live in R2 and shared data in the
- * database, so each has its own limit.
+ * Default limits for one workspace; an instance admin can override each of these per workspace on its settings page.
+ * Files live in R2 and shared data in the database, so each has its own limit.
  */
 export const WORKSPACE_LIMITS = {
   activeArtifacts: 1000,
   fileBytes: 1024 ** 3,
   sharedDataBytes: 50 * 1024 ** 2,
 } as const
+
+export interface EffectiveWorkspaceLimits {
+  activeArtifacts: number
+  fileBytes: number
+  sharedDataBytes: number
+}
+
+/** Resolves the effective limits for a workspace, falling back to `WORKSPACE_LIMITS` for unset fields. */
+export function workspaceLimitsOf(workspace: Pick<Workspace, 'quotas'> | null | undefined): EffectiveWorkspaceLimits {
+  const quotas = workspace?.quotas
+  return {
+    activeArtifacts: quotas?.maxActiveArtifacts ?? WORKSPACE_LIMITS.activeArtifacts,
+    fileBytes: quotas?.maxFileBytes ?? WORKSPACE_LIMITS.fileBytes,
+    sharedDataBytes: quotas?.maxSharedDataBytes ?? WORKSPACE_LIMITS.sharedDataBytes,
+  }
+}
 
 /**
  * How much shared data may be kept. A page's budget is plenty for a poll, a sign-up sheet or a tracker and bounds what
@@ -78,12 +94,16 @@ export class PublishLimits {
   }
 
   async #ensureWorkspaceRoom({ workspaceId, files, newArtifact }: Publication): Promise<void> {
-    const usage = await this.#repositories.artifacts.usageOf(workspaceId)
-    if (newArtifact) PublishLimits.#ensureArtifactRoom(usage, 'published')
+    const [usage, workspace] = await Promise.all([
+      this.#repositories.artifacts.usageOf(workspaceId),
+      this.#repositories.workspaces.findWorkspace(workspaceId),
+    ])
+    const limits = workspaceLimitsOf(workspace)
+    if (newArtifact) PublishLimits.#ensureArtifactRoom(usage, limits.activeArtifacts, 'published')
     const addedBytes = PublishLimits.bytesOf(files)
-    if (usage.fileBytes + addedBytes <= WORKSPACE_LIMITS.fileBytes) return
+    if (usage.fileBytes + addedBytes <= limits.fileBytes) return
     const message =
-      `this workspace stores ${PublishLimits.#size(usage.fileBytes)} of files, of the ${PublishLimits.#size(WORKSPACE_LIMITS.fileBytes)} it may store, ` +
+      `this workspace stores ${PublishLimits.#size(usage.fileBytes)} of files, of the ${PublishLimits.#size(limits.fileBytes)} it may store, ` +
       `and these files add ${PublishLimits.#size(addedBytes)}; nothing was published. Every version's files count, and a removed artifact's ` +
       `files count until it is purged 30 days after removal. To make room, ${FREE_SPACE_HINT}, or publish smaller files`
     throw new HttpError(413, 'workspace_quota_reached', message)
@@ -91,13 +111,17 @@ export class PublishLimits {
 
   // Its files never stopped counting, so only the number of artifacts can go over.
   async ensureRoomToRestore(workspaceId: string): Promise<void> {
-    PublishLimits.#ensureArtifactRoom(await this.#repositories.artifacts.usageOf(workspaceId), 'restored')
+    const [usage, workspace] = await Promise.all([
+      this.#repositories.artifacts.usageOf(workspaceId),
+      this.#repositories.workspaces.findWorkspace(workspaceId),
+    ])
+    PublishLimits.#ensureArtifactRoom(usage, workspaceLimitsOf(workspace).activeArtifacts, 'restored')
   }
 
-  static #ensureArtifactRoom(usage: WorkspaceUsage, outcome: 'published' | 'restored'): void {
-    if (usage.activeArtifacts < WORKSPACE_LIMITS.activeArtifacts) return
+  static #ensureArtifactRoom(usage: WorkspaceUsage, maxActiveArtifacts: number, outcome: 'published' | 'restored'): void {
+    if (usage.activeArtifacts < maxActiveArtifacts) return
     const message =
-      `this workspace already has ${usage.activeArtifacts} artifacts, its limit of ${WORKSPACE_LIMITS.activeArtifacts}; nothing was ${outcome}. ` +
+      `this workspace already has ${usage.activeArtifacts} artifacts, its limit of ${maxActiveArtifacts}; nothing was ${outcome}. ` +
       `To make room, ${REMOVE_HINT}` +
       '; a removed artifact stops counting at once. Or publish a new version of an existing artifact instead'
     throw new HttpError(403, 'workspace_quota_reached', message)

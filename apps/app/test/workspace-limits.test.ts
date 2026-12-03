@@ -198,3 +198,97 @@ describe('publishes per person', () => {
     expect(counted).toBe(0)
   })
 })
+
+describe('per-workspace quota overrides', () => {
+  it('allows only instance admins to update workspace quotas, raises artifact/file/shared-data limits immediately, and renders them in workspace settings', async () => {
+    const quotaApp = new TestApp({ allowedEmailDomains: 'example.com', instanceAdminEmails: 'instance-admin@example.com' })
+    const workspaceAdminCookie = await quotaApp.signIn('ws-admin@example.com')
+    const instanceAdminCookie = await quotaApp.signIn('instance-admin@example.com')
+    const me = await quotaApp.json<Me>('/api/me', { cookie: instanceAdminCookie })
+    const workspaceId = me.body.workspace.workspaceId
+
+    // Regular workspace admin (not instance admin) cannot edit quotas or see the quota form.
+    const forbiddenUpdate = await quotaApp.request('/api/workspace/quotas', {
+      method: 'PATCH',
+      cookie: workspaceAdminCookie,
+      body: { maxActiveArtifacts: 3000, maxFileGb: 5, maxSharedDataMb: 100 },
+    })
+    const wsAdminPage = await (await quotaApp.request('/settings/workspace', { cookie: workspaceAdminCookie })).text()
+    expect(forbiddenUpdate.status).toBe(403)
+    expect(wsAdminPage).not.toContain('id="workspace-quotas-form"')
+
+    // Instance admin sees the quota form even as a regular member of the shared workspace.
+    const instanceAdminPageBefore = await (await quotaApp.request('/settings/workspace', { cookie: instanceAdminCookie })).text()
+    expect(instanceAdminPageBefore).toContain('id="workspace-quotas-form"')
+
+    // API tokens cannot change quotas.
+    const adminToken = await quotaApp.createToken(instanceAdminCookie)
+    const tokenAttempt = await quotaApp.request('/api/workspace/quotas', {
+      method: 'PATCH',
+      token: adminToken,
+      body: { maxActiveArtifacts: 3000 },
+    })
+    expect(tokenAttempt.status).toBe(403)
+
+    // Invalid input is rejected with field error.
+    const invalidArtifacts = await quotaApp.json<{ code: string; field: string }>('/api/workspace/quotas', {
+      method: 'PATCH',
+      cookie: instanceAdminCookie,
+      body: { maxActiveArtifacts: 0 },
+    })
+    expect(invalidArtifacts).toMatchObject({ status: 400, body: { code: 'field_invalid', field: 'maxActiveArtifacts' } })
+
+    // Fill the workspace to default limits (1,000 artifacts and ~1 GiB files) so publishing is blocked.
+    await addStoredArtifacts(workspaceId, me.body.user.userId, 1000, { bytesEach: Math.floor(GIB / 1000) })
+    const blockedBefore = await quotaApp.json<{ code?: string }>('/api/artifacts', {
+      cookie: instanceAdminCookie,
+      method: 'POST',
+      body: { title: 'Blocked', files: [{ path: 'index.html', content: 'x'.repeat(2000) }] },
+    })
+    expect(blockedBefore.status).toBe(403)
+    expect(blockedBefore.body.code).toBe('workspace_quota_reached')
+
+    // Instance admin raises quotas directly for this workspace.
+    const updated = await quotaApp.json<{
+      effective: { activeArtifacts: number; fileBytes: number; sharedDataBytes: number }
+    }>('/api/workspace/quotas', {
+      method: 'PATCH',
+      cookie: instanceAdminCookie,
+      body: { maxActiveArtifacts: 5000, maxFileGb: 10, maxSharedDataMb: 200 },
+    })
+    expect(updated.status).toBe(200)
+    expect(updated.body.effective).toEqual({
+      activeArtifacts: 5000,
+      fileBytes: 10 * GIB,
+      sharedDataBytes: 200 * 1024 ** 2,
+    })
+
+    // Publishing now succeeds and workspace settings page displays the updated limits.
+    const allowedAfter = await quotaApp.json<{ artifactId?: string }>('/api/artifacts', {
+      cookie: instanceAdminCookie,
+      method: 'POST',
+      body: { title: 'Allowed after raise', files: [{ path: 'index.html', content: 'x'.repeat(2000) }] },
+    })
+    expect(allowedAfter.status).toBe(201)
+
+    const settingsAfter = await (await quotaApp.request('/settings/workspace', { cookie: instanceAdminCookie })).text()
+    expect(settingsAfter).toContain('1,001 / 5,000 个')
+    expect(settingsAfter).toContain('/ 10 GB')
+    expect(settingsAfter).toContain('/ 200 MB')
+
+    // Clearing fields resets to defaults.
+    const reset = await quotaApp.json<{
+      effective: { activeArtifacts: number; fileBytes: number; sharedDataBytes: number }
+    }>('/api/workspace/quotas', {
+      method: 'PATCH',
+      cookie: instanceAdminCookie,
+      body: { maxActiveArtifacts: null, maxFileGb: null, maxSharedDataMb: null },
+    })
+    expect(reset.status).toBe(200)
+    expect(reset.body.effective).toEqual({
+      activeArtifacts: 1000,
+      fileBytes: GIB,
+      sharedDataBytes: 50 * 1024 ** 2,
+    })
+  })
+})

@@ -9,6 +9,7 @@ import {
   type UserProfile,
   type Workspace,
   type WorkspaceMember,
+  type WorkspaceQuotaOverrides,
   type WorkspaceRepository,
   type WorkspaceRole,
 } from '@open-artifact/core'
@@ -26,13 +27,17 @@ const ANOTHER_ADMIN_REMAINS = `(memberships.role = 'member' OR EXISTS (
 // A person stays admin of their personal workspace for good, so they always have one workspace to land in.
 const NOT_PERSONAL_OWNER = 'NOT EXISTS (SELECT 1 FROM workspaces AS owned WHERE owned.id = memberships.workspace_id AND owned.personal_of = memberships.user_id)'
 
-const WORKSPACE_COLUMNS = 'workspaces.id, workspaces.name, workspaces.public_links_enabled, workspaces.personal_of'
+const WORKSPACE_COLUMNS =
+  'workspaces.id, workspaces.name, workspaces.public_links_enabled, workspaces.personal_of, workspaces.max_active_artifacts, workspaces.max_file_bytes, workspaces.max_shared_data_bytes'
 
 interface WorkspaceRow {
   id: string
   name: string
   public_links_enabled: number
   personal_of: string | null
+  max_active_artifacts: number | null
+  max_file_bytes: number | null
+  max_shared_data_bytes: number | null
 }
 
 interface MembershipRow extends WorkspaceRow {
@@ -92,7 +97,16 @@ export class CloudflareWorkspaceRepository implements WorkspaceRepository {
       this.#db.prepare(`INSERT INTO memberships (workspace_id, user_id, role, created_at) SELECT id, ?2, 'admin', ?3 FROM workspaces WHERE id = ?1`).bind(workspaceId, creatorId, createdAt),
     ])
     if ((inserted?.meta.changes ?? 0) === 0) return null
-    return { workspace: { workspaceId, name, publicLinksEnabled: true, personalOf: null }, role: 'admin' }
+    return {
+      workspace: {
+        workspaceId,
+        name,
+        publicLinksEnabled: true,
+        personalOf: null,
+        quotas: { maxActiveArtifacts: null, maxFileBytes: null, maxSharedDataBytes: null },
+      },
+      role: 'admin',
+    }
   }
 
   // The unique index on personal_of turns every racing insert after the first into a no-op, and the membership
@@ -144,6 +158,13 @@ export class CloudflareWorkspaceRepository implements WorkspaceRepository {
 
   async setPublicLinksEnabled(workspaceId: string, enabled: boolean): Promise<void> {
     await this.#db.prepare('UPDATE workspaces SET public_links_enabled = ? WHERE id = ?').bind(enabled ? 1 : 0, workspaceId).run()
+  }
+
+  async setQuotas(workspaceId: string, quotas: WorkspaceQuotaOverrides): Promise<void> {
+    await this.#db
+      .prepare('UPDATE workspaces SET max_active_artifacts = ?, max_file_bytes = ?, max_shared_data_bytes = ? WHERE id = ?')
+      .bind(quotas.maxActiveArtifacts, quotas.maxFileBytes, quotas.maxSharedDataBytes, workspaceId)
+      .run()
   }
 
   async changeRole(workspaceId: string, userId: string, role: WorkspaceRole): Promise<MembershipChange> {
@@ -235,7 +256,17 @@ export class CloudflareWorkspaceRepository implements WorkspaceRepository {
   }
 
   static #workspaceOf(workspaceRow: WorkspaceRow): Workspace {
-    return { workspaceId: workspaceRow.id, name: workspaceRow.name, publicLinksEnabled: workspaceRow.public_links_enabled === 1, personalOf: workspaceRow.personal_of }
+    return {
+      workspaceId: workspaceRow.id,
+      name: workspaceRow.name,
+      publicLinksEnabled: workspaceRow.public_links_enabled === 1,
+      personalOf: workspaceRow.personal_of,
+      quotas: {
+        maxActiveArtifacts: workspaceRow.max_active_artifacts,
+        maxFileBytes: workspaceRow.max_file_bytes,
+        maxSharedDataBytes: workspaceRow.max_shared_data_bytes,
+      },
+    }
   }
 
   static #membershipOf(membershipRow: MembershipRow): Membership {

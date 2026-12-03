@@ -77,6 +77,7 @@ const API_ROUTES: ApiRoute[] = [
   workspaceWrite('PATCH', '/api/workspace/members/:userId', (apis, request, params) => apis.workspace.changeRole(request, param(params, 'userId'))),
   workspaceWrite('DELETE', '/api/workspace/members/:userId', (apis, _request, params) => apis.workspace.removeMember(param(params, 'userId'))),
   workspaceWrite('PATCH', '/api/workspace', (apis, request) => apis.workspace.updateSettings(request)),
+  workspaceWrite('PATCH', '/api/workspace/quotas', (apis, request) => apis.workspace.updateQuotas(request)),
   workspaceWrite('DELETE', '/api/workspace', (apis, request) => apis.workspace.deleteWorkspace(request)),
   workspaceWrite('POST', '/api/workspace/leave', (apis, request) => apis.workspace.leave(request)),
   route('POST', '/api/workspaces', (apis, request) => apis.workspace.create(request)),

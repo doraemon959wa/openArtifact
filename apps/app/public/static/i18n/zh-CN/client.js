@@ -230,5 +230,10 @@ export default {
       /** @param {string} message */
       saveFailed: message => `保存失败：${message}`,
     },
+    quotas: {
+      saved: '已保存工作区配额',
+      /** @param {string} message */
+      saveFailed: message => `保存配额失败：${message}`,
+    },
   },
 }
