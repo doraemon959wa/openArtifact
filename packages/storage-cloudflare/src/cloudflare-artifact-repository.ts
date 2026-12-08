@@ -8,6 +8,7 @@ import {
   type ArtifactVersionRecord,
   type ArtifactVisibility,
   type CreatedArtifact,
+  type GrantRole,
   type NewArtifact,
   type Publication,
   type PublishResult,
@@ -18,8 +19,8 @@ import { CloudflareShareCardImages } from './cloudflare-share-card-images.ts'
 
 const SUMMARY_SELECT = `
   SELECT artifacts.id, artifacts.short_id, artifacts.slug, artifacts.workspace_id, artifacts.title, artifacts.author_id, artifacts.visibility,
-         artifacts.public_link_expires_at, artifacts.public_link_password_hash, artifacts.anonymous_write_enabled, artifacts.public_link_shows_comments,
-         artifacts.listed, COALESCE(artifacts.summary, artifact_versions.excerpt) AS summary, artifacts.share_text,
+         artifacts.workspace_grant_role, artifacts.public_link_expires_at, artifacts.public_link_password_hash, artifacts.anonymous_write_enabled,
+         artifacts.public_link_shows_comments, artifacts.listed, COALESCE(artifacts.summary, artifact_versions.excerpt) AS summary, artifacts.share_text,
          artifacts.current_version, artifacts.updated_at, artifact_versions.published_via,
          artifact_versions.note AS current_version_note, artifact_versions.created_at AS current_version_at,
          artifacts.removed_at, artifacts.removed_by, artifacts.removed_as_admin
@@ -35,6 +36,7 @@ interface SummaryRow {
   title: string
   author_id: string
   visibility: ArtifactVisibility
+  workspace_grant_role: GrantRole
   public_link_expires_at: number | null
   public_link_password_hash: string | null
   anonymous_write_enabled: number
@@ -109,8 +111,8 @@ export class CloudflareArtifactRepository implements ArtifactRepository {
     await this.#writeVersion(artifactId, newArtifact.files, uploadId => [
       this.#db
         .prepare(
-          `INSERT INTO artifacts (id, short_id, slug, workspace_id, author_id, title, visibility, public_link_expires_at, listed, summary, share_text, current_version, current_upload_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO artifacts (id, short_id, slug, workspace_id, author_id, title, visibility, workspace_grant_role, public_link_expires_at, listed, summary, share_text, current_version, current_upload_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           artifactId,
@@ -120,6 +122,7 @@ export class CloudflareArtifactRepository implements ArtifactRepository {
           newArtifact.authorId,
           newArtifact.title,
           newArtifact.visibility,
+          newArtifact.workspaceGrantRole ?? 'commenter',
           newArtifact.publicLinkExpiresAt,
           newArtifact.listed ? 1 : 0,
           newArtifact.summary,
@@ -404,6 +407,7 @@ export class CloudflareArtifactRepository implements ArtifactRepository {
       authorId: summaryRow.author_id,
       sharing: {
         visibility: summaryRow.visibility,
+        workspaceGrantRole: summaryRow.workspace_grant_role,
         publicLinkExpiresAt: summaryRow.public_link_expires_at,
         publicLinkPasswordHash: summaryRow.public_link_password_hash,
         anonymousWriteEnabled: summaryRow.anonymous_write_enabled === 1,

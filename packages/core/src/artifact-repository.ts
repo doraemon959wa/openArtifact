@@ -1,3 +1,4 @@
+import type { GrantRole } from './artifact-access-repository.ts'
 import type { ArtifactRemoval } from './artifact-removal.ts'
 
 export interface ArtifactFile {
@@ -10,6 +11,8 @@ export type ArtifactVisibility = 'private' | 'specified' | 'workspace' | 'public
 
 export interface ArtifactSharing {
   visibility: ArtifactVisibility
+  /** Role granted to every member of the artifact's workspace under workspace or public_link visibility. */
+  workspaceGrantRole: GrantRole
   publicLinkExpiresAt: number | null
   publicLinkPasswordHash: string | null
   anonymousWriteEnabled: boolean
@@ -43,6 +46,8 @@ export interface NewArtifact extends Omit<Publication, 'origin'> {
   /** Already normalized by ArtifactSlug; the repository gives the artifact its short id. */
   slug: string
   visibility: ArtifactVisibility
+  /** Defaults to 'commenter' when omitted. */
+  workspaceGrantRole?: GrantRole
   /** null for a link that never expires; it matters only while the visibility is public_link. */
   publicLinkExpiresAt: number | null
   listed: boolean

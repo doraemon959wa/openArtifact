@@ -287,6 +287,8 @@ export default {
     undo: '撤销',
     /** @param {string} label */
     visibilityChanged: label => `可见范围已改为「${label}」`,
+    /** @param {string} role */
+    workspaceRoleChanged: role => `工作区成员权限已改为「${role}」`,
     /** @param {string} name */
     personRemoved: name => `已移除 ${name}`,
     /** @param {string} name */

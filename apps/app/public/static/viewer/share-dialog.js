@@ -20,6 +20,7 @@ class SharingDraft {
   constructor(saved) {
     this.saved = saved
     this.visibility = saved.visibility
+    this.workspaceGrantRole = saved.workspaceGrantRole ?? 'commenter'
     this.grants = new Map(saved.grants.map(grant => [grantKeyOf(grant), { ...grant }]))
     // 'current' keeps the saved expiry; '7', '30' or 'never' replaces it on save.
     this.expiryChoice = 'current'
@@ -55,11 +56,16 @@ class SharingDraft {
     return this.visibility === 'specified' ? 'viewer' : 'editor'
   }
 
+  get workspaceMembersIncluded() {
+    return this.visibility === 'workspace' || this.visibility === 'public_link'
+  }
+
   get hasChanges() {
     const visibilityChanged = this.visibility !== this.saved.visibility
+    const workspaceRoleChanged = this.workspaceMembersIncluded && this.workspaceGrantRole !== (this.saved.workspaceGrantRole ?? 'commenter')
     const peopleChanged = this.peopleApply && this.#grantsChanged()
     const publicLinkChanged = this.visibility === 'public_link' && Object.keys(this.#publicLinkChanges()).length > 0
-    return visibilityChanged || peopleChanged || publicLinkChanged
+    return visibilityChanged || workspaceRoleChanged || peopleChanged || publicLinkChanged
   }
 
   /** `person` is the lookup's answer, an address and a name only for someone the author already works with. */
@@ -81,6 +87,7 @@ class SharingDraft {
   /** The PUT body: the complete list of people wherever it counts, and only the link settings that changed. */
   toRequest() {
     const sharingUpdate = { visibility: this.visibility }
+    if (this.workspaceMembersIncluded) sharingUpdate.workspaceGrantRole = this.workspaceGrantRole
     if (this.peopleApply) sharingUpdate.grants = [...this.grants.values()].map(grant => (grant.userId === null ? { email: grant.email, role: grant.role } : { userId: grant.userId, role: grant.role }))
     if (this.visibility === 'public_link') Object.assign(sharingUpdate, this.#publicLinkChanges())
     return sharingUpdate
@@ -226,6 +233,7 @@ export class ShareDialog extends EventTarget {
   // Undo restores who could see the page and the people named on it, as they were before the change.
   #putBack(before) {
     this.#draft.visibility = before.visibility
+    this.#draft.workspaceGrantRole = before.workspaceGrantRole ?? 'commenter'
     this.#draft.grants = new Map(before.grants.map(grant => [grantKeyOf(grant), { ...grant }]))
     return this.#apply()
   }
@@ -267,11 +275,11 @@ export class ShareDialog extends EventTarget {
   #peopleSection() {
     const { share } = m.viewerClient
     const { saved, visibility, grants } = this.#draft
-    const reachRow = (iconName, title, role) => element('li', { className: 'xxd-list__item share-person' },
+    const reachRow = (iconName, title, roleControl) => element('li', { className: 'xxd-list__item share-person' },
       element('span', { className: 'share-person__reach', 'aria-hidden': 'true' }, icon(iconName, 14)),
       element('span', { className: 'xxd-list__main' }, element('span', { className: 'xxd-list__title' }, title)),
-      element('span', { className: 'share-person__role' }, role))
-    const everyoneInWorkspace = visibility === 'workspace' || visibility === 'public_link' ? reachRow('Users', share.access.workspaceEveryone(saved.members.length), share.access.workspaceRole) : null
+      typeof roleControl === 'string' ? element('span', { className: 'share-person__role' }, roleControl) : roleControl)
+    const everyoneInWorkspace = this.#draft.workspaceMembersIncluded ? reachRow('Users', share.access.workspaceEveryone(saved.members.length), this.#workspaceRoleSelect(share.access.workspaceEveryone(saved.members.length))) : null
     const anyoneWithLink = visibility === 'public_link' ? reachRow('Globe', share.access.anyoneWithLink, share.access.linkRole) : null
     const namedPeople = this.#draft.peopleApply ? [...grants].map(([grantKey, grant]) => this.#personRow(grantKey, grant)) : []
     const accessList = element('ul', { className: 'xxd-list share-access', 'data-share-access': true }, this.#authorRow(), namedPeople, everyoneInWorkspace, anyoneWithLink)
@@ -281,6 +289,16 @@ export class ShareDialog extends EventTarget {
         this.#draft.peopleApply ? element('p', { className: 'xxd-text', 'data-variant': 'caption' }, visibility === 'specified' ? share.peopleHintSpecified : share.peopleHint) : null),
       accessList, ...this.#addPersonControls(),
     )
+  }
+
+  #workspaceRoleSelect(label) {
+    const roleSelect = ShareDialog.#roleSelect(this.#draft.workspaceGrantRole, 'workspace-grant-role')
+    roleSelect.setAttribute('aria-label', m.viewerClient.share.roleOf(label))
+    roleSelect.addEventListener('change', () => {
+      this.#draft.workspaceGrantRole = roleSelect.value
+      this.#apply(m.viewerClient.share.workspaceRoleChanged(m.labels.grantRoles[roleSelect.value]))
+    })
+    return ShareDialog.#selectBox(roleSelect)
   }
 
   #authorRow() {

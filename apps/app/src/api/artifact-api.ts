@@ -1,4 +1,4 @@
-import { ArtifactRemoval, ArtifactSlug, type ArtifactFile, type ArtifactSummary, type ArtifactVisibility, type PublishResult, type VersionOrigin } from '@open-artifact/core'
+import { ArtifactRemoval, ArtifactSlug, type ArtifactFile, type ArtifactSummary, type ArtifactVisibility, type GrantRole, type PublishResult, type VersionOrigin } from '@open-artifact/core'
 import { ArtifactGate, type OpenedArtifact } from '../access/artifact-gate.ts'
 import type { Identity } from '../auth/request-identity.ts'
 import { HttpError, type ErrorCode } from '../http-error.ts'
@@ -11,6 +11,7 @@ import { PageExcerpt } from './page-excerpt.ts'
 import { PublicLinkExpiry } from './public-link-expiry.ts'
 
 const VISIBILITIES: readonly ArtifactVisibility[] = ['private', 'specified', 'workspace', 'public_link']
+const GRANT_ROLES: readonly GrantRole[] = ['viewer', 'commenter', 'editor']
 const MAX_TITLE_LENGTH = 200
 // The words kept in the address are cut to 60 characters; this only bounds what a caller may send.
 const MAX_SLUG_INPUT_LENGTH = 200
@@ -35,6 +36,7 @@ export class ArtifactApi {
     const title = requestBody.text('title', MAX_TITLE_LENGTH)
     const requestedSlug = requestBody.optionalText('slug', MAX_SLUG_INPUT_LENGTH)
     const visibility = requestBody.oneOf('visibility', VISIBILITIES, 'workspace')
+    const workspaceGrantRole = requestBody.oneOf('workspaceGrantRole', GRANT_ROLES, 'commenter')
     const listed = ArtifactApi.#listedOnCreate(requestBody, identity, visibility)
     const publicLinkExpiry = PublicLinkExpiry.of(requestBody, identity, { visibilityBefore: null, visibilityAfter: visibility, savedExpiresAt: null, listedAfter: listed }, Date.now())
     const files = ArtifactFileJson.filesFrom(requestBody.raw('files'))
@@ -54,6 +56,7 @@ export class ArtifactApi {
         title,
         slug,
         visibility,
+        workspaceGrantRole,
         publicLinkExpiresAt: publicLinkExpiry.expiresAt,
         listed,
         summary,
@@ -68,7 +71,7 @@ export class ArtifactApi {
       await this.#context.notifier.notify(identity, createdSummary, { kind: 'public_link_opened_by_agent', expiresAt: publicLinkExpiry.agentDefaultExpiresAt })
     }
     const share = await this.#shareJson(createdArtifact.artifactId, identity, request)
-    const createdJson = { ...createdArtifact, slug, url: this.#context.artifactUrl(createdSummary), visibility, publicLinkExpiresAt: publicLinkExpiry.expiresAt, listed, share }
+    const createdJson = { ...createdArtifact, slug, url: this.#context.artifactUrl(createdSummary), visibility, workspaceGrantRole, publicLinkExpiresAt: publicLinkExpiry.expiresAt, listed, share }
     return Response.json(createdJson, { status: 201 })
   }
 

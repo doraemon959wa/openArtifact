@@ -20,10 +20,12 @@ const SKILL_DESCRIPTION = 'Publish HTML pages, reports and dashboards to the tea
 export class AgentGuide {
   readonly #appOrigin: string
   readonly #mcpUrl: string
+  readonly #publishesPerPersonPerDay: number
 
-  constructor(appOrigin: string, mcpUrl: string) {
+  constructor(appOrigin: string, mcpUrl: string, publishesPerPersonPerDay: number = PUBLISHES_PER_PERSON_PER_DAY) {
     this.#appOrigin = appOrigin
     this.#mcpUrl = mcpUrl
+    this.#publishesPerPersonPerDay = publishesPerPersonPerDay
   }
 
   files(): GuideFile<GuidePackFormat>[] {
@@ -70,7 +72,7 @@ export class AgentGuide {
 
 ### Limits
 - A workspace holds at most ${WORKSPACE_LIMITS.activeArtifacts} active artifacts and ${WORKSPACE_LIMITS.fileBytes / 1024 ** 3} GiB of files, every version's files counted; a removed artifact's files count until it is purged 30 days later. Past either, publish and update answer \`workspace_quota_reached\` and save nothing. Tell your person: a removed artifact stops counting toward the number at once, but its space comes back only when they remove it and then delete it forever under Recently deleted (最近删除) on the home page, or 30 days later. Prefer a new version of an existing artifact to a new artifact.
-- One person may publish (a new artifact or a new version) at most ${PUBLISHES_PER_PERSON_PER_DAY} times in any 24 hours, across every workspace and token. Past that, publish and update answer 429 \`publish_limit_reached\`; do not retry in a loop.
+- One person may publish (a new artifact or a new version) at most ${this.#publishesPerPersonPerDay} times in any 24 hours, across every workspace and token. Past that, publish and update answer 429 \`publish_limit_reached\`; do not retry in a loop.
 
 ### Update, never overwrite blindly
 1. \`read\` the artifact; note its \`version\`.
@@ -116,10 +118,10 @@ const viewer = await window.openArtifact.viewer()  // { userId, name } or null f
 Collection names and ids: letters, digits, \`-\`, \`_\`; at most 64 characters. A document is at most 64 KB of JSON. A page keeps at most ${SHARED_DATA_BUDGETS.artifactDocuments} documents and ${SHARED_DATA_BUDGETS.artifactBytes / 1024 ** 2} MB of shared data, and all the pages of a workspace ${SHARED_DATA_BUDGETS.workspaceBytes / 1024 ** 2} MB; past any of these, \`put\` and \`add\` fail with \`shared_data_full\` and save nothing, so design pages that replace or delete documents rather than adding one per event. Visitors who are not signed in may change shared data about once a second from one network, and each person signed in 300 times a minute.
 
 ### HTTP API
-- \`POST ${api}/artifacts\` \`{ title, slug?, visibility?, publicLinkExpiresAt?, listed?, summary?, shareText?, note?, files: [{ path, content, encoding?: "utf8"|"base64", contentType? }] }\`
+- \`POST ${api}/artifacts\` \`{ title, slug?, visibility?, workspaceGrantRole?, publicLinkExpiresAt?, listed?, summary?, shareText?, note?, files: [{ path, content, encoding?: "utf8"|"base64", contentType? }] }\`
 - \`GET ${api}/artifacts\`, \`GET ${api}/artifacts/{id}\`
 - \`PUT ${api}/artifacts/{id}\` \`{ baseVersion, note, files, title?, slug?, summary?, shareText? }\`; \`PATCH ${api}/artifacts/{id}\` \`{ title?, slug?, summary?, shareText? }\` renames or re-summarizes without a new version. \`{id}\` is the \`artifactId\`; the address part of a link someone gave you (\`/a/{this-part}\`) works too
-- \`PUT ${api}/artifacts/{id}/sharing\` \`{ visibility?, publicLinkExpiresAt?, publicLinkPassword?, anonymousWriteEnabled?, publicLinkShowsComments?, listed? }\` (full token); fields left out keep their value
+- \`PUT ${api}/artifacts/{id}/sharing\` \`{ visibility?, workspaceGrantRole?, publicLinkExpiresAt?, publicLinkPassword?, anonymousWriteEnabled?, publicLinkShowsComments?, listed? }\` (full token); fields left out keep their value
 - \`DELETE ${api}/artifacts/{id}\` removes it; \`GET ${api}/artifacts?removed=true\` lists what you can restore; \`POST ${api}/artifacts/{id}/restore\` brings it back
 - \`GET ${api}/comments?for=me&status=open\`: your agent's open comments across artifacts you can edit.
 - \`GET ${api}/artifacts/{id}/comments?filter=for_agent|unresolved|all\`

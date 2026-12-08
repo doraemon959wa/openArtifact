@@ -16,7 +16,7 @@ function artifactWith(sharing: Partial<ArtifactSharing>, removal: ArtifactRemova
     workspaceId: 'workspace-1',
     title: 'Design doc',
     authorId,
-    sharing: { visibility: 'workspace', publicLinkExpiresAt: null, publicLinkPasswordHash: null, anonymousWriteEnabled: false, publicLinkShowsComments: false, listed: false, ...sharing },
+    sharing: { visibility: 'workspace', workspaceGrantRole: 'commenter', publicLinkExpiresAt: null, publicLinkPasswordHash: null, anonymousWriteEnabled: false, publicLinkShowsComments: false, listed: false, ...sharing },
     version: 1,
     publishedVia: null,
     updatedAt: now,
@@ -65,6 +65,41 @@ describe('ArtifactAccess', () => {
   it('lets workspace members view, comment and use shared data, but not edit', () => {
     expect(permissions({ visibility: 'workspace' }, member)).toMatchObject({ canView: true, canComment: true, canWriteSharedData: true, canEdit: false, canManageSharing: false })
     expect(permissions({ visibility: 'workspace' }, outsider).canView).toBe(false)
+  })
+
+  it('respects workspaceGrantRole for workspace members under workspace and public_link visibility', () => {
+    expect(permissions({ visibility: 'workspace', workspaceGrantRole: 'editor' }, member)).toMatchObject({
+      canView: true,
+      canComment: true,
+      canEdit: true,
+      canRename: true,
+      canWriteSharedData: true,
+      canManageSharing: false,
+      canRemove: false,
+    })
+    expect(permissions({ visibility: 'public_link', workspaceGrantRole: 'editor' }, member)).toMatchObject({
+      canView: true,
+      canEdit: true,
+      canRename: true,
+    })
+    expect(permissions({ visibility: 'public_link', workspaceGrantRole: 'editor' }, anonymous)).toMatchObject({
+      canView: true,
+      canComment: false,
+      canEdit: false,
+    })
+    expect(permissions({ visibility: 'workspace', workspaceGrantRole: 'viewer' }, member)).toMatchObject({
+      canView: true,
+      canComment: false,
+      canEdit: false,
+    })
+    expect(permissions({ visibility: 'workspace', workspaceGrantRole: 'viewer' }, { ...member, grantRole: 'editor' })).toMatchObject({
+      canView: true,
+      canComment: true,
+      canEdit: true,
+    })
+    expect(permissions({ visibility: 'specified', workspaceGrantRole: 'editor' }, member).canView).toBe(false)
+    expect(permissions({ visibility: 'private', workspaceGrantRole: 'editor' }, member).canView).toBe(false)
+    expect(permissions({ visibility: 'workspace', workspaceGrantRole: 'editor' }, outsider).canView).toBe(false)
   })
 
   it('limits a specified artifact to granted people, each by role', () => {

@@ -87,9 +87,9 @@ describe('McpEndpoint', () => {
   it('publishes through the app and hands back the link', async () => {
     const fakeApp = new FakeApp(Response.json({ artifactId: 'a1', version: 1, url: 'http://app.test/a/plan-k7f3q9x2m4ab' }, { status: 201 }))
 
-    const result = await callTool(mcpEndpoint(fakeApp), 'publish', { title: 'Plan', files: [{ path: 'index.html', content: '<h1>Plan</h1>' }] })
+    const result = await callTool(mcpEndpoint(fakeApp), 'publish', { title: 'Plan', workspaceGrantRole: 'editor', files: [{ path: 'index.html', content: '<h1>Plan</h1>' }] })
 
-    expect(fakeApp.calls[0]).toMatchObject({ method: 'POST', url: 'http://app.test/api/artifacts', body: { title: 'Plan', files: [{ path: 'index.html', content: '<h1>Plan</h1>' }] } })
+    expect(fakeApp.calls[0]).toMatchObject({ method: 'POST', url: 'http://app.test/api/artifacts', body: { title: 'Plan', workspaceGrantRole: 'editor', files: [{ path: 'index.html', content: '<h1>Plan</h1>' }] } })
     expect(result.isError).toBeUndefined()
     expect(result.content[0]?.text).toContain('http://app.test/a/plan-k7f3q9x2m4ab')
   })

@@ -161,6 +161,7 @@ export class SharingApi {
     const publicLinkPasswordHash = await SharingApi.#passwordHashOf(requestBody, summary.sharing.publicLinkPasswordHash)
     return {
       visibility,
+      workspaceGrantRole: requestBody.oneOf('workspaceGrantRole', GRANT_ROLES, summary.sharing.workspaceGrantRole),
       publicLinkExpiresAt,
       publicLinkPasswordHash,
       anonymousWriteEnabled: requestBody.boolean('anonymousWriteEnabled', summary.sharing.anonymousWriteEnabled),
@@ -217,6 +218,7 @@ export class SharingApi {
     const shareReadiness = new ArtifactAccess(summary, workspace?.publicLinksEnabled ?? false, Date.now()).shareReadiness
     return {
       visibility: summary.sharing.visibility,
+      workspaceGrantRole: summary.sharing.workspaceGrantRole,
       peopleApplyUnder: VISIBILITIES.filter(visibility => ArtifactAccess.grantsApplyUnder(visibility)),
       publicLink: {
         expiresAt: summary.sharing.publicLinkExpiresAt,

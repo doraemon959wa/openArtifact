@@ -83,7 +83,6 @@ const GRANT_PERMISSIONS: Record<GrantRole, ArtifactPermissions> = {
   commenter: { ...INSIDE_VIEW, canComment: true, canWriteSharedData: true },
   editor: { ...INSIDE_VIEW, canComment: true, canEdit: true, canWriteSharedData: true },
 }
-const MEMBER_PERMISSIONS: ArtifactPermissions = GRANT_PERMISSIONS.commenter
 const AUTHOR_PERMISSIONS: ArtifactPermissions = { ...INSIDE_VIEW, canComment: true, canEdit: true, canManageSharing: true, canWriteSharedData: true, canRename: true, canRemove: true }
 
 /** The one place that decides what a viewer may do with an artifact. */
@@ -176,9 +175,9 @@ export class ArtifactAccess {
   }
 
   #memberPermissions(viewer: ArtifactViewer): ArtifactPermissions {
-    const visibility = this.#summary.sharing.visibility
+    const { visibility, workspaceGrantRole } = this.#summary.sharing
     const openToMembers = visibility === 'workspace' || visibility === 'public_link'
-    return openToMembers && viewer.workspaceRole !== null ? MEMBER_PERMISSIONS : NO_PERMISSIONS
+    return openToMembers && viewer.workspaceRole !== null ? GRANT_PERMISSIONS[workspaceGrantRole] : NO_PERMISSIONS
   }
 
   #publicLinkPermissions(viewer: ArtifactViewer): ArtifactPermissions {

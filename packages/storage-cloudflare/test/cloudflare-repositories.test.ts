@@ -232,12 +232,12 @@ describe('artifact access, comments and shared data', () => {
     const accessRepository = new CloudflareArtifactAccessRepository(env.DB)
     const { artifactId } = await createArtifactIn(workspaceId, authorId)
 
-    const publicSharing = { visibility: 'public_link', publicLinkExpiresAt: 1_900_000_000_000, publicLinkPasswordHash: 'hash', anonymousWriteEnabled: true, publicLinkShowsComments: true, listed: false } as const
+    const publicSharing = { visibility: 'public_link', workspaceGrantRole: 'editor', publicLinkExpiresAt: 1_900_000_000_000, publicLinkPasswordHash: 'hash', anonymousWriteEnabled: true, publicLinkShowsComments: true, listed: false } as const
     await accessRepository.saveSharing(artifactId, publicSharing, [{ userId: reviewerId, role: 'commenter' }], [])
     await accessRepository.saveSharing(artifactId, publicSharing, [{ userId: reviewerId, role: 'editor' }], [])
 
     const summary = await artifactRepository.findSummary(artifactId)
-    expect(summary?.sharing).toEqual({ visibility: 'public_link', publicLinkExpiresAt: 1_900_000_000_000, publicLinkPasswordHash: 'hash', anonymousWriteEnabled: true, publicLinkShowsComments: true, listed: false })
+    expect(summary?.sharing).toEqual({ visibility: 'public_link', workspaceGrantRole: 'editor', publicLinkExpiresAt: 1_900_000_000_000, publicLinkPasswordHash: 'hash', anonymousWriteEnabled: true, publicLinkShowsComments: true, listed: false })
     expect(await accessRepository.listGrants(artifactId)).toEqual([{ artifactId, userId: reviewerId, role: 'editor' }])
     expect((await accessRepository.listGrantsOfUser(reviewerId)).map(grant => grant.artifactId)).toContain(artifactId)
 
@@ -248,7 +248,7 @@ describe('artifact access, comments and shared data', () => {
   it('saves neither the sharing nor the people when one part of the save fails', async () => {
     const accessRepository = new CloudflareArtifactAccessRepository(env.DB)
     const { artifactId } = await createArtifactIn(workspaceId, authorId)
-    const privateSharing = { visibility: 'private', publicLinkExpiresAt: null, publicLinkPasswordHash: null, anonymousWriteEnabled: false, publicLinkShowsComments: false, listed: false } as const
+    const privateSharing = { visibility: 'private', workspaceGrantRole: 'commenter', publicLinkExpiresAt: null, publicLinkPasswordHash: null, anonymousWriteEnabled: false, publicLinkShowsComments: false, listed: false } as const
 
     const duplicatePerson = accessRepository.saveSharing(artifactId, { ...privateSharing, visibility: 'specified' }, [{ userId: reviewerId, role: 'viewer' }, { userId: reviewerId, role: 'editor' }], [])
 
@@ -432,7 +432,7 @@ describe('pending grants', () => {
     const membership = await joinedTeam(authorId)
     const draft = await createArtifactIn(membership.workspace.workspaceId, authorId)
     const notes = await createArtifactIn(membership.workspace.workspaceId, authorId)
-    const sharing = { visibility: 'specified' as const, publicLinkExpiresAt: null, publicLinkPasswordHash: null, anonymousWriteEnabled: false, publicLinkShowsComments: false, listed: false }
+    const sharing = { visibility: 'specified' as const, workspaceGrantRole: 'commenter' as const, publicLinkExpiresAt: null, publicLinkPasswordHash: null, anonymousWriteEnabled: false, publicLinkShowsComments: false, listed: false }
     const newcomerId = await addUser('Newcomer')
     await accessRepository.saveSharing(draft.artifactId, sharing, [], [{ email: 'newcomer@example.com', role: 'editor', grantedBy: authorId, createdAt: 1 }])
     await accessRepository.saveSharing(notes.artifactId, sharing, [{ userId: newcomerId, role: 'viewer' }], [{ email: 'newcomer@example.com', role: 'editor', grantedBy: authorId, createdAt: 1 }])
@@ -483,7 +483,7 @@ describe('listing on a personal page', () => {
     const accessRepository = new CloudflareArtifactAccessRepository(env.DB)
     const authorId = await addUser('Lister')
     const workspaceId = (await joinedTeam(authorId)).workspace.workspaceId
-    const publicSharing = { visibility: 'public_link', publicLinkExpiresAt: null, publicLinkPasswordHash: null, anonymousWriteEnabled: false, publicLinkShowsComments: false } as const
+    const publicSharing = { visibility: 'public_link', workspaceGrantRole: 'commenter', publicLinkExpiresAt: null, publicLinkPasswordHash: null, anonymousWriteEnabled: false, publicLinkShowsComments: false } as const
     const withOpening = await artifactRepository.create({ workspaceId, authorId, title: 'Opening', slug: 'opening', visibility: 'public_link', publicLinkExpiresAt: null, publishedVia: null, note: null, excerpt: '页面开头的话', listed: true, summary: null, shareText: null, files: [{ path: 'index.html', contentType: 'text/html', body: new TextEncoder().encode('x') }] })
     const withSummary = await artifactRepository.create({ workspaceId, authorId, title: 'Summarized', slug: 'summarized', visibility: 'public_link', publicLinkExpiresAt: null, publishedVia: null, note: null, excerpt: '页面开头的话', listed: true, summary: '作者写的摘要', shareText: null, files: [{ path: 'index.html', contentType: 'text/html', body: new TextEncoder().encode('x') }] })
     const unlisted = await createArtifactIn(workspaceId, authorId)

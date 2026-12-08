@@ -215,6 +215,7 @@ export default /** @satisfies {import('../messages').Messages['viewerClient']} *
     savedNow: 'Saved, in effect now',
     undo: 'Undo',
     visibilityChanged: label => `Visibility is now “${label}”`,
+    workspaceRoleChanged: role => `Workspace members can now: ${role}`,
     personRemoved: name => `Removed ${name}`,
     removePerson: name => `Remove ${name}`,
     confirmPublic: {

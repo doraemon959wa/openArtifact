@@ -120,6 +120,69 @@ describe('saving sharing in one request', () => {
     expect(memberAfterRemoval.status).toBe(404)
   })
 
+  it('lets the author grant edit or view-only access to all workspace members at once, on publish or via sharing settings', async () => {
+    const strangerCookie = await app.signInAlone('stranger@example.com')
+    const published = await app.json<{ artifactId: string; workspaceGrantRole: string }>('/api/artifacts', {
+      method: 'POST',
+      token: authorToken,
+      body: { title: 'Team editable doc', visibility: 'workspace', workspaceGrantRole: 'editor', files: [{ path: 'index.html', content: '<h1>v1</h1>' }] },
+    })
+    expect(published.status).toBe(201)
+    expect(published.body.workspaceGrantRole).toBe('editor')
+
+    // Any workspace member can immediately update and rename without an individual grant.
+    const memberUpdate = await app.request(`/api/artifacts/${published.body.artifactId}`, {
+      method: 'PUT',
+      cookie: memberCookie,
+      body: { baseVersion: 1, files: [{ path: 'index.html', content: '<h1>v2</h1>' }] },
+    })
+    const memberRename = await app.request(`/api/artifacts/${published.body.artifactId}`, {
+      method: 'PATCH',
+      cookie: memberCookie,
+      body: { title: 'Team edited doc' },
+    })
+    const memberSharing = await app.request(`/api/artifacts/${published.body.artifactId}/sharing`, { cookie: memberCookie })
+    const strangerRead = await app.request(`/api/artifacts/${published.body.artifactId}`, { cookie: strangerCookie })
+    expect(memberUpdate.status).toBe(200)
+    expect(memberRename.status).toBe(200)
+    expect(memberSharing.status).toBe(403)
+    expect(strangerRead.status).toBe(404)
+
+    // Downgrading workspaceGrantRole to viewer via PUT /sharing blocks member edits and comments at once.
+    const lowered = await setSharing(published.body.artifactId, { workspaceGrantRole: 'viewer' })
+    expect(lowered.status).toBe(200)
+    const sharingAfter = await app.json<{ workspaceGrantRole: string }>(`/api/artifacts/${published.body.artifactId}/sharing`, { cookie: authorCookie })
+    expect(sharingAfter.body.workspaceGrantRole).toBe('viewer')
+    const memberUpdateAfter = await app.request(`/api/artifacts/${published.body.artifactId}`, {
+      method: 'PUT',
+      cookie: memberCookie,
+      body: { baseVersion: 2, files: [{ path: 'index.html', content: '<h1>v3</h1>' }] },
+    })
+    const memberCommentAfter = await app.request(`/api/artifacts/${published.body.artifactId}/comments`, {
+      method: 'POST',
+      cookie: memberCookie,
+      body: { body: 'comment blocked' },
+    })
+    expect(memberUpdateAfter.status).toBe(403)
+    expect(memberCommentAfter.status).toBe(403)
+
+    // Restoring to editor lets members edit again even when visibility is public_link (while outsiders still cannot edit).
+    const publicEditable = await setSharing(published.body.artifactId, { visibility: 'public_link', workspaceGrantRole: 'editor' })
+    expect(publicEditable.status).toBe(200)
+    const memberUpdateOnPublic = await app.request(`/api/artifacts/${published.body.artifactId}`, {
+      method: 'PUT',
+      cookie: memberCookie,
+      body: { baseVersion: 2, files: [{ path: 'index.html', content: '<h1>v3</h1>' }] },
+    })
+    const strangerUpdateOnPublic = await app.request(`/api/artifacts/${published.body.artifactId}`, {
+      method: 'PUT',
+      cookie: strangerCookie,
+      body: { baseVersion: 3, files: [{ path: 'index.html', content: '<h1>nope</h1>' }] },
+    })
+    expect(memberUpdateOnPublic.status).toBe(200)
+    expect(strangerUpdateOnPublic.status).toBe(403)
+  })
+
   it('changes nothing when any part of the save is wrong', async () => {
     const published = await app.publish({ token: authorToken }, 'Atomic save', '<h1>v1</h1>', 'private')
     const memberId = await memberUserId()
@@ -337,7 +400,7 @@ describe('public links', () => {
     const published = await app.publish({ token: authorToken }, 'Expired campaign')
     await setSharing(published.artifactId, { visibility: 'public_link', publicLinkExpiresAt: Date.now() + 60_000 })
     const summary = await app.repositories.artifacts.findSummary(published.artifactId)
-    await app.repositories.artifactAccess.saveSharing(published.artifactId, { ...(summary?.sharing ?? { visibility: 'public_link', publicLinkPasswordHash: null, anonymousWriteEnabled: false, publicLinkShowsComments: false, listed: false }), publicLinkExpiresAt: Date.now() - 1 }, [], [])
+    await app.repositories.artifactAccess.saveSharing(published.artifactId, { ...(summary?.sharing ?? { visibility: 'public_link', workspaceGrantRole: 'commenter', publicLinkPasswordHash: null, anonymousWriteEnabled: false, publicLinkShowsComments: false, listed: false }), publicLinkExpiresAt: Date.now() - 1 }, [], [])
 
     const backToPrivate = await setSharing(published.artifactId, { visibility: 'private' })
     const sharing = await app.json<{ visibility: string; publicLink: { expiresAt: number } }>(`/api/artifacts/${published.artifactId}/sharing`, { cookie: authorCookie })

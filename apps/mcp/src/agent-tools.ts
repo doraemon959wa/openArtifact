@@ -63,6 +63,12 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
           default: 'workspace',
           description: 'public_link lets anyone with the link open the page without signing in. It expires in 7 days unless you pass publicLinkExpiresAt.',
         },
+        workspaceGrantRole: {
+          type: 'string',
+          enum: ['viewer', 'commenter', 'editor'],
+          default: 'commenter',
+          description: 'Role for all workspace members when visibility is workspace or public_link; pass "editor" so any teammate in the workspace can publish updates.',
+        },
         publicLinkExpiresAt: {
           type: ['integer', 'null'],
           description: 'Only when the person said how long the public link should stay open: a time in milliseconds, or null for never.',
@@ -171,8 +177,8 @@ export class AgentTools {
   }
 
   async #publish(toolArguments: Record<string, unknown>): Promise<ToolResult> {
-    const { title, slug, files, visibility, note, publicLinkExpiresAt, listed, summary, shareText } = toolArguments
-    const published = await this.#appClient.call('POST', '/api/artifacts', { title, slug, files, visibility, note, publicLinkExpiresAt, listed, summary, shareText })
+    const { title, slug, files, visibility, workspaceGrantRole, note, publicLinkExpiresAt, listed, summary, shareText } = toolArguments
+    const published = await this.#appClient.call('POST', '/api/artifacts', { title, slug, files, visibility, workspaceGrantRole, note, publicLinkExpiresAt, listed, summary, shareText })
     return AgentTools.#result(published, 'Published. Share the url with the person:')
   }
 
