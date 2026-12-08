@@ -30,7 +30,7 @@ async function englishPage(path: string, cookie: string): Promise<string> {
 const ALLOWED = ['我的团队', '[a-z]+ 的工作区']
 const chineseLines = (markup: string) =>
   markup
-    .replace(/lang="zh-CN">(<i [^>]*><\/i>)?中文/g, '')
+    .replace(/lang="zh-CN">(<svg [^>]*>.*?<\/svg>)?中文/g, '')
     .replace(/ \([^()]*[一-鿿][^()]*\)/g, '')
     .replaceAll(new RegExp(ALLOWED.join('|'), 'g'), '')
     .split('\n')

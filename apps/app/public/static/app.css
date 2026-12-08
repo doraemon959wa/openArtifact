@@ -280,7 +280,7 @@
 .home-toolbar__spacer { flex: 1; }
 .home-toolbar__select > select { max-width: 220px; }
 .home-toolbar__tag { gap: var(--space-1-5); text-decoration: none; }
-.home-toolbar__tag > [data-xxd-icon] { color: var(--muted); }
+.home-toolbar__tag > :is(.ui-icon, [data-xxd-icon]) { color: var(--muted); }
 .home-more { display: flex; justify-content: center; margin: var(--space-6) 0 0; }
 .home-more:has(+ .artifact-grid) { justify-content: flex-start; margin: 0 0 var(--space-4); }
 @media (max-width: 640px) { .home-toolbar__select { flex: 1 1 0; min-width: 0; } .home-toolbar__select > select { width: 100%; max-width: none; } .home-toolbar__spacer { display: none; } .home-toolbar__tag { order: 1; } .home-header .xxd-page-header__actions { display: none; } }

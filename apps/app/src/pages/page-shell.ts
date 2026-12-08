@@ -5,55 +5,10 @@ import { avatarStyle } from '../../public/static/avatar.js'
 import { fullTimeText, relativeTimeText } from '../../public/static/time-text.js'
 import { ArtifactLabels } from './artifact-labels.ts'
 import { html, SafeHtml } from './html.ts'
+import { renderIconSvg, type IconName, type IconSize } from './icons.ts'
 import { ALL_SETTINGS_SECTIONS, SETTINGS_SECTION_ICONS, SETTINGS_SECTIONS, type SettingsSection } from './settings-sections.ts'
 
-/** Kit icon names the pages use; the union keeps a misspelt name from reaching the browser. */
-export type IconName =
-  | 'ArrowLeft'
-  | 'ArrowRight'
-  | 'Bell'
-  | 'Bot'
-  | 'Check'
-  | 'ChevronDown'
-  | 'Clock'
-  | 'Columns2'
-  | 'Copy'
-  | 'Database'
-  | 'ExternalLink'
-  | 'FileX'
-  | 'Flag'
-  | 'Ellipsis'
-  | 'Globe'
-  | 'History'
-  | 'House'
-  | 'Inbox'
-  | 'LayoutGrid'
-  | 'Link'
-  | 'Lock'
-  | 'LockKeyhole'
-  | 'LogOut'
-  | 'MailCheck'
-  | 'MailX'
-  | 'MessageSquare'
-  | 'MessageSquareText'
-  | 'Pen'
-  | 'Plus'
-  | 'RotateCcw'
-  | 'SearchX'
-  | 'Search'
-  | 'Settings'
-  | 'Share2'
-  | 'ShieldCheck'
-  | 'Trash2'
-  | 'TriangleAlert'
-  | 'UserMinus'
-  | 'UserPlus'
-  | 'UserRound'
-  | 'Users'
-  | 'X'
-
-/** Sizes on the kit's icon scale: beside text, inside controls, toolbar, navigation. */
-type IconSize = 14 | 16 | 18 | 20 | 24
+export type { IconName }
 
 export interface PageOptions {
   /** The page language's messages; the page is marked up in that language. */
@@ -171,7 +126,7 @@ ${options.description ? html`<meta name="twitter:description" content="${options
   }
 
   static icon(name: IconName, size: IconSize = 16): SafeHtml {
-    return html`<i data-xxd-icon="${name}" data-size="${size}" aria-hidden="true"></i>`
+    return new SafeHtml(renderIconSvg(name, size))
   }
 
   /** X's mark, which the kit's icon set does not carry; drawn in the text colour beside a label that names it. */

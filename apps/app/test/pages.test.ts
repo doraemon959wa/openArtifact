@@ -490,6 +490,13 @@ describe('settings', () => {
     expect(memberSidebarOrder).toEqual(memberMenuOrder)
   })
 
+  it('renders inline SVG icons on the server so navigation never flashes unhydrated placeholders', async () => {
+    const settingsMarkup = await pageText('/settings/workspace', authorCookie)
+
+    expect(settingsMarkup).toContain('<svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24"')
+    expect(settingsMarkup).not.toContain('data-xxd-icon=')
+  })
+
   it('serves the agent guide as llms.txt, with this instance in it', async () => {
     const llmsTxt = await pageText('/llms.txt')
 
