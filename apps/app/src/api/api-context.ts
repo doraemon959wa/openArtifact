@@ -12,7 +12,7 @@ import { People } from '../people.ts'
 import { PersonalPages } from '../personal-pages.ts'
 import type { AbuseReporting } from './abuse-report-api.ts'
 import { MailLimits } from './mail-limits.ts'
-import { PublishLimits } from './publish-limits.ts'
+import { PUBLISHES_PER_PERSON_PER_DAY, PublishLimits } from './publish-limits.ts'
 import type { SharedDataWriteLimiters } from './shared-data-api.ts'
 import type { TitleTranslator } from './title-translator.ts'
 import { ArtifactPath, type AddressedArtifact, type Locale, type Repositories } from '@open-artifact/core'
@@ -77,7 +77,10 @@ export class ApiContext {
     this.personalPages = new PersonalPages(fields.repositories, fields.appOrigin)
     this.titleTranslator = fields.titleTranslator
     this.mailLimits = new MailLimits(fields.repositories.outboundMail)
-    this.publishLimits = new PublishLimits(fields.repositories)
+    this.publishLimits = new PublishLimits(
+      fields.repositories,
+      fields.deploymentConfig.publishesPerPersonPerDay ?? PUBLISHES_PER_PERSON_PER_DAY,
+    )
     this.abuseReporting = fields.abuseReporting
     this.sharedDataWriteLimiters = fields.sharedDataWriteLimiters
     this.#localeSignals = fields.localeSignals

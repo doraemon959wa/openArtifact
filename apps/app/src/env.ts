@@ -27,6 +27,8 @@ export interface AppEnv {
   DISABLE_EMAIL_SIGN_IN?: string
   /** Optional shared workspace ID that new accounts automatically join and land in by default. */
   DEFAULT_WORKSPACE_ID?: string
+  /** Optional positive integer overriding the default 24-hour publish limit per person (300). */
+  PUBLISHES_PER_PERSON_PER_DAY?: string
   /** "console" prints mail to the log for local development; "cloudflare" sends through the EMAIL binding. */
   MAILER?: string
   /** Cloudflare Email Service binding, used when MAILER is "cloudflare". */

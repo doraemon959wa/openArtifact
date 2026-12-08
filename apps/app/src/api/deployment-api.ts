@@ -4,6 +4,7 @@ import { OpenArtifactAuth } from '../auth/open-artifact-auth.ts'
 import { HttpError } from '../http-error.ts'
 import type { ApiContext } from './api-context.ts'
 import { JsonBody } from './json-body.ts'
+import { MAX_PUBLISHES_PER_PERSON_PER_DAY } from './publish-limits.ts'
 
 const MAX_URL_LENGTH = 500
 const MAX_CLIENT_ID_LENGTH = 200
@@ -20,6 +21,7 @@ export interface DeploymentSettingsView {
   oidcDisplayName: string | null
   disableEmailSignIn: boolean
   defaultWorkspaceId: string | null
+  publishesPerPersonPerDay: number | null
   callbackUrl: string
 }
 
@@ -53,6 +55,9 @@ export class DeploymentApi {
     const defaultWorkspaceId = body.optionalText('defaultWorkspaceId', MAX_WORKSPACE_ID_LENGTH)
 
     const existing = await this.#context.repositories.deploymentSettings.read()
+    const publishesPerPersonPerDay = body.has('publishesPerPersonPerDay')
+      ? DeploymentApi.#optionalPositiveInt(body.raw('publishesPerPersonPerDay'), 'publishesPerPersonPerDay', MAX_PUBLISHES_PER_PERSON_PER_DAY)
+      : (existing?.publishesPerPersonPerDay ?? null)
     const envClientId = this.#context.env.OIDC_CLIENT_ID?.trim() ?? ''
     const envClientSecret = this.#context.env.OIDC_CLIENT_SECRET?.trim() ?? ''
     let oidcClientSecretCiphertext: string | null | undefined
@@ -100,12 +105,21 @@ export class DeploymentApi {
       oidcDisplayName,
       disableEmailSignIn,
       defaultWorkspaceId,
+      publishesPerPersonPerDay,
       updatedAt: Date.now(),
       updatedBy: identity.userId,
     })
 
     const resolved = await DeploymentConfigResolver.resolve(this.#context.env, this.#context.repositories)
     return this.#settingsResponse(resolved)
+  }
+
+  static #optionalPositiveInt(value: unknown, field: string, max: number): number | null {
+    if (value === null || value === '') return null
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > max) {
+      throw HttpError.fieldInvalid(field, `${field} must be an integer between 1 and ${max}`)
+    }
+    return value
   }
 
   async #settingsResponse(config: EffectiveDeploymentConfig): Promise<Response> {
@@ -127,6 +141,7 @@ export class DeploymentApi {
       oidcDisplayName: config.oidc.displayName,
       disableEmailSignIn: config.disableEmailSignIn,
       defaultWorkspaceId: config.defaultWorkspaceId,
+      publishesPerPersonPerDay: config.publishesPerPersonPerDay,
       callbackUrl: `${appOrigin}/api/auth/callback/company-sso`,
     }
   }

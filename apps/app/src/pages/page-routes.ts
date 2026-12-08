@@ -2,6 +2,7 @@ import { ArtifactPath, CommentThread, parseLocale, PublicLinkPassword, Workspace
 import { ArtifactGate, type OpenedArtifact } from '../access/artifact-gate.ts'
 import type { ApiContext } from '../api/api-context.ts'
 import { DeploymentApi } from '../api/deployment-api.ts'
+import { PUBLISHES_PER_PERSON_PER_DAY } from '../api/publish-limits.ts'
 import { INVITE_COOKIE } from '../auth/admission.ts'
 import { OpenArtifactAuth } from '../auth/open-artifact-auth.ts'
 import { WORKSPACE_COOKIE, type Identity } from '../auth/request-identity.ts'
@@ -315,7 +316,11 @@ export class PageRoutes {
   }
 
   llmsTxt(): Response {
-    const guide = new AgentGuide(this.#context.appOrigin, this.#settings.mcpUrl)
+    const guide = new AgentGuide(
+      this.#context.appOrigin,
+      this.#settings.mcpUrl,
+      this.#context.deploymentConfig.publishesPerPersonPerDay ?? PUBLISHES_PER_PERSON_PER_DAY,
+    )
     return new Response(guide.file('llms-txt').content, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
   }
 
@@ -327,7 +332,11 @@ export class PageRoutes {
       section === 'workspace' ? this.#workspaceUsage(identity.membership.workspace.workspaceId) : null,
       section === 'deployment' && isInstanceAdmin ? this.#deploymentSettingsModel() : null,
     ])
-    const guideFiles = new AgentGuide(this.#context.appOrigin, this.#settings.mcpUrl).files()
+    const guideFiles = new AgentGuide(
+      this.#context.appOrigin,
+      this.#settings.mcpUrl,
+      this.#context.deploymentConfig.publishesPerPersonPerDay ?? PUBLISHES_PER_PERSON_PER_DAY,
+    ).files()
     return SettingsPage.render({
       m: await this.#context.messages(),
       identity,

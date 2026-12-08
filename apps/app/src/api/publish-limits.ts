@@ -40,6 +40,8 @@ export const SHARED_DATA_BUDGETS: SharedDataBudgets = {
 
 /** Publishes (new artifacts and new versions) one person may make in any 24 hours, across every workspace and token. */
 export const PUBLISHES_PER_PERSON_PER_DAY = 300
+/** Upper bound accepted when an instance admin overrides the 24-hour per-person publish limit. */
+export const MAX_PUBLISHES_PER_PERSON_PER_DAY = 1_000_000
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -58,9 +60,11 @@ const FREE_SPACE_HINT = `${REMOVE_HINT}, then delete them forever under Recently
 /** Refuses a publish or a restore before anything is written when it would go over a limit. */
 export class PublishLimits {
   readonly #repositories: Repositories
+  readonly #publishesPerPersonPerDay: number
 
-  constructor(repositories: Repositories) {
+  constructor(repositories: Repositories, publishesPerPersonPerDay: number = PUBLISHES_PER_PERSON_PER_DAY) {
     this.#repositories = repositories
+    this.#publishesPerPersonPerDay = publishesPerPersonPerDay
   }
 
   static bytesOf(files: ArtifactFile[]): number {
@@ -76,10 +80,10 @@ export class PublishLimits {
   async publishWithin<Outcome>(publication: Publication, publish: () => Promise<Outcome>, counts: (outcome: Outcome) => boolean = () => true): Promise<Outcome> {
     await this.#ensureWorkspaceRoom(publication)
     const now = Date.now()
-    const entryId = await this.#repositories.publishLog.record(publication.publisherId, now, { max: PUBLISHES_PER_PERSON_PER_DAY, since: now - DAY_MS })
+    const entryId = await this.#repositories.publishLog.record(publication.publisherId, now, { max: this.#publishesPerPersonPerDay, since: now - DAY_MS })
     if (entryId === null) {
       const message =
-        `you have published ${PUBLISHES_PER_PERSON_PER_DAY} times in the last 24 hours, the most one person may, counting every workspace and token; ` +
+        `you have published ${this.#publishesPerPersonPerDay} times in the last 24 hours, the most one person may, counting every workspace and token; ` +
         'nothing was published. Try again later; each publish counts for 24 hours'
       throw new HttpError(429, 'publish_limit_reached', message)
     }

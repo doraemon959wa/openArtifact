@@ -6,7 +6,7 @@ import type { GuideFile, GuidePackFormat } from '../guide/agent-guide.ts'
 import { AgentConnectSection } from './agent-connect-section.ts'
 import type { DeploymentSettingsView } from '../api/deployment-api.ts'
 import { INVITE_LIFETIME_DAYS } from '../api/invite-api.ts'
-import { WORKSPACE_LIMITS, workspaceLimitsOf } from '../api/publish-limits.ts'
+import { MAX_PUBLISHES_PER_PERSON_PER_DAY, PUBLISHES_PER_PERSON_PER_DAY, WORKSPACE_LIMITS, workspaceLimitsOf } from '../api/publish-limits.ts'
 import { People } from '../people.ts'
 import { ArtifactLabels } from './artifact-labels.ts'
 import { html, SafeHtml } from './html.ts'
@@ -498,6 +498,20 @@ ${SettingsPage.#lifecycleSection(m, identity)}`
             <option value="" ${settings.defaultWorkspaceId === null ? new SafeHtml('selected') : ''}>${words.defaultWorkspace.none}</option>
             ${workspaceOptions}
           </select></label>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="xxd-group" aria-labelledby="deployment-limits-title">
+    <h2 class="xxd-group__title" id="deployment-limits-title">${words.publishLimit.title}</h2>
+    <div class="xxd-group__body">
+      <div class="xxd-row">
+        <div class="xxd-row__text xxd-stack deployment-fields">
+          <div class="xxd-field">
+            <label class="xxd-label" for="publishes-per-person-per-day">${words.publishLimit.label}</label>
+            <input class="xxd-input" id="publishes-per-person-per-day" name="publishesPerPersonPerDay" type="number" min="1" max="${MAX_PUBLISHES_PER_PERSON_PER_DAY}" step="1" value="${settings.publishesPerPersonPerDay ?? ''}" placeholder="${PUBLISHES_PER_PERSON_PER_DAY}" aria-describedby="publishes-per-person-per-day-help">
+            <p class="xxd-help" id="publishes-per-person-per-day-help">${words.publishLimit.help(PUBLISHES_PER_PERSON_PER_DAY)}</p>
+          </div>
         </div>
       </div>
     </div>

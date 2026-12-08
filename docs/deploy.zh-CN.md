@@ -62,7 +62,7 @@ npx wrangler secret put USERCONTENT_SIGNING_KEY  # 和 app 的值相同
 
 可选的登录方式，都设在 app 上：`GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`、`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`，以及公司单点登录 `OIDC_DISCOVERY_URL`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET`、`OIDC_DISPLAY_NAME`。它们的回调地址分别是 `https://artifact.example.com/api/auth/callback/github`、`…/callback/google` 和 `…/api/auth/callback/company-sso`。
 
-实例管理员（环境变量 `INSTANCE_ADMIN_EMAILS` 中配置的邮箱，未配置时为首个注册账号）也可以在 **设置 › 部署设置** 页面直接配置 OIDC 单点登录、仅允许 SSO 登录（`DISABLE_EMAIL_SIGN_IN`）以及新用户的默认共享工作区（`DEFAULT_WORKSPACE_ID`）。若部署在终结 HTTPS 的反向代理后，转发 `X-Forwarded-Proto: https`（并可选配置 `APP_ORIGIN`）即可。
+实例管理员（环境变量 `INSTANCE_ADMIN_EMAILS` 中配置的邮箱，未配置时为首个注册账号）也可以在 **设置 › 部署设置** 页面直接配置 OIDC 单点登录、仅允许 SSO 登录（`DISABLE_EMAIL_SIGN_IN`）、新用户的默认共享工作区（`DEFAULT_WORKSPACE_ID`）以及单账号滚动 24 小时发布上限（`PUBLISHES_PER_PERSON_PER_DAY`，默认 300）。若部署在终结 HTTPS 的反向代理后，转发 `X-Forwarded-Proto: https`（并可选配置 `APP_ORIGIN`）即可。
 
 ## 4. 设置登录邮件
 

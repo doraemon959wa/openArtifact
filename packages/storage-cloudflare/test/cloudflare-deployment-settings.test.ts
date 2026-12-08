@@ -15,6 +15,7 @@ describe('CloudflareDeploymentSettings', () => {
       oidcDisplayName: 'SSO',
       disableEmailSignIn: false,
       defaultWorkspaceId: null,
+      publishesPerPersonPerDay: 2000,
       updatedAt: 1000,
       updatedBy: 'user-1',
     })
@@ -23,6 +24,7 @@ describe('CloudflareDeploymentSettings', () => {
       oidcClientId: 'client-1',
       oidcClientSecretCiphertext: 'aes-gcm-v1$iv$cipher1',
       oidcDisplayName: 'SSO',
+      publishesPerPersonPerDay: 2000,
     })
 
     const keptSecret = await settingsRepo.save({
@@ -33,12 +35,14 @@ describe('CloudflareDeploymentSettings', () => {
       oidcDisplayName: 'Updated SSO',
       disableEmailSignIn: true,
       defaultWorkspaceId: null,
+      publishesPerPersonPerDay: 5000,
       updatedAt: 2000,
       updatedBy: 'user-1',
     })
     expect(keptSecret.oidcClientSecretCiphertext).toBe('aes-gcm-v1$iv$cipher1')
     expect(keptSecret.oidcDisplayName).toBe('Updated SSO')
     expect(keptSecret.disableEmailSignIn).toBe(true)
+    expect(keptSecret.publishesPerPersonPerDay).toBe(5000)
 
     const cleared = await settingsRepo.save({
       oidcEnabled: false,
@@ -48,11 +52,13 @@ describe('CloudflareDeploymentSettings', () => {
       oidcDisplayName: null,
       disableEmailSignIn: false,
       defaultWorkspaceId: null,
+      publishesPerPersonPerDay: null,
       updatedAt: 3000,
       updatedBy: 'user-1',
     })
     expect(cleared.oidcClientSecretCiphertext).toBeNull()
     expect(cleared.oidcEnabled).toBe(false)
+    expect(cleared.publishesPerPersonPerDay).toBeNull()
   })
 
   it('lists only live shared workspaces for default workspace selection', async () => {

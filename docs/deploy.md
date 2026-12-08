@@ -62,7 +62,7 @@ npx wrangler secret put USERCONTENT_SIGNING_KEY  # the same value as the app's
 
 Optional sign-in providers, all on the app: `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, and company SSO with `OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_DISPLAY_NAME`. Their callback addresses are `https://artifact.example.com/api/auth/callback/github`, `…/callback/google` and `…/api/auth/callback/company-sso`.
 
-Instance admins (emails in `INSTANCE_ADMIN_EMAILS`, or the first registered account when unset) can also configure OIDC SSO, SSO-only mode (`DISABLE_EMAIL_SIGN_IN`), and the default shared workspace (`DEFAULT_WORKSPACE_ID`) directly in **Settings › Deployment**. When running behind a TLS-terminating reverse proxy, forward `X-Forwarded-Proto: https` (and optionally set `APP_ORIGIN`).
+Instance admins (emails in `INSTANCE_ADMIN_EMAILS`, or the first registered account when unset) can also configure OIDC SSO, SSO-only mode (`DISABLE_EMAIL_SIGN_IN`), the default shared workspace (`DEFAULT_WORKSPACE_ID`), and the rolling 24-hour per-person publish limit (`PUBLISHES_PER_PERSON_PER_DAY`, default 300) directly in **Settings › Deployment**. When running behind a TLS-terminating reverse proxy, forward `X-Forwarded-Proto: https` (and optionally set `APP_ORIGIN`).
 
 ## 4. Set up sign-in mail
 

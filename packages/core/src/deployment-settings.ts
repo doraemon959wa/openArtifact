@@ -8,6 +8,7 @@ export interface StoredDeploymentSettings {
   oidcDisplayName: string | null
   disableEmailSignIn: boolean
   defaultWorkspaceId: string | null
+  publishesPerPersonPerDay: number | null
   updatedAt: number
   updatedBy: string | null
 }
@@ -24,6 +25,7 @@ export interface DeploymentSettingsUpdate {
   oidcDisplayName: string | null
   disableEmailSignIn: boolean
   defaultWorkspaceId: string | null
+  publishesPerPersonPerDay: number | null
   updatedAt: number
   updatedBy: string
 }

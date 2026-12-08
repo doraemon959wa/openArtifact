@@ -592,6 +592,7 @@ function wireDeploymentSettings() {
     oidcClientSecret: document.getElementById('oidc-client-secret'),
     oidcDisplayName: document.getElementById('oidc-display-name'),
     defaultWorkspaceId: document.getElementById('default-workspace-id'),
+    publishesPerPersonPerDay: document.getElementById('publishes-per-person-per-day'),
   }
   const clearFieldErrors = () => {
     for (const input of Object.values(fieldInputs)) {
@@ -606,6 +607,7 @@ function wireDeploymentSettings() {
     const oidcEnabled = document.getElementById('oidc-enabled').checked
     const disableEmailSignIn = document.getElementById('disable-email-sign-in').checked
     const clearSecretInput = document.getElementById('oidc-clear-secret')
+    const rawPublishLimit = fieldInputs.publishesPerPersonPerDay.value.trim()
     const payload = {
       oidcEnabled,
       oidcDiscoveryUrl: fieldInputs.oidcDiscoveryUrl.value.trim() || null,
@@ -615,6 +617,7 @@ function wireDeploymentSettings() {
       oidcDisplayName: fieldInputs.oidcDisplayName.value.trim() || null,
       disableEmailSignIn,
       defaultWorkspaceId: fieldInputs.defaultWorkspaceId.value || null,
+      publishesPerPersonPerDay: rawPublishLimit === '' ? null : Number(rawPublishLimit),
     }
     try {
       await Xxd.runBusy(saveButton, () => api('/api/deployment/settings', { method: 'PUT', body: payload }))

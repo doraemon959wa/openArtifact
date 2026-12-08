@@ -99,6 +99,7 @@ export class TestApp {
     options: {
       allowedEmailDomains?: string
       instanceAdminEmails?: string
+      publishesPerPersonPerDay?: string
       productionSignInLimits?: boolean
       tightPersonWriteLimit?: boolean
       abuseReportEmail?: string
@@ -119,6 +120,7 @@ export class TestApp {
       ...(options.noMailService ? {} : { MAILER: 'console' }),
       ...(options.allowedEmailDomains === undefined ? {} : { ALLOWED_EMAIL_DOMAINS: options.allowedEmailDomains }),
       ...(options.instanceAdminEmails === undefined ? {} : { INSTANCE_ADMIN_EMAILS: options.instanceAdminEmails }),
+      ...(options.publishesPerPersonPerDay === undefined ? {} : { PUBLISHES_PER_PERSON_PER_DAY: options.publishesPerPersonPerDay }),
       USERCONTENT_ORIGIN,
       MCP_ORIGIN: 'http://mcp.test',
       BETTER_AUTH_SECRET: 'test-better-auth-secret-of-enough-length',

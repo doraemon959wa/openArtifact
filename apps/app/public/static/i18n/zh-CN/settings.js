@@ -190,7 +190,7 @@ export default {
     },
   },
   deployment: {
-    description: '管理整个 Open Artifact 实例的单点登录、登录方式与新成员默认工作区。保存后立即生效，优先于环境变量。',
+    description: '管理整个 Open Artifact 实例的单点登录、登录方式、新成员默认工作区与发布限额。保存后立即生效，优先于环境变量。',
     oidc: {
       title: 'OIDC 单点登录（SSO）',
       enableLabel: '启用 OIDC 单点登录',
@@ -222,6 +222,13 @@ export default {
       label: '首次登录自动加入',
       help: '选择共享工作区后，新同事直接通过主域名登录时会自动以成员身份加入并默认进入该工作区；主动退出或被移除的成员不会被重新拉回。',
       none: '不自动加入（仅个人工作区）',
+    },
+    publishLimit: {
+      title: '发布限额',
+      label: '单账号 24 小时最大发布次数',
+      /** @param {number} defaultLimit */
+      help: defaultLimit =>
+        `每个账号在滚动 24 小时内最多可发布的次数（新建页面、发布新版本与恢复历史版本合计，跨所有工作区与 token 合并计数）。留空则使用默认值（${defaultLimit}）；批量迁移文档或高频 Agent 同步时可按需调高（例如 2000–5000），同时保留上限防止脚本死循环。`,
     },
   },
 }

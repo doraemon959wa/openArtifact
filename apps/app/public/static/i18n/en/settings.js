@@ -162,7 +162,7 @@ export default /** @satisfies {import('../messages').Messages['settings']} */ ({
     },
   },
   deployment: {
-    description: 'Configure instance-wide OIDC single sign-on, sign-in methods, and the default workspace for new accounts. Saved settings take effect at once and override environment variables.',
+    description: 'Configure instance-wide OIDC single sign-on, sign-in methods, default workspace for new accounts, and publish limits. Saved settings take effect at once and override environment variables.',
     oidc: {
       title: 'OIDC Single Sign-On',
       enableLabel: 'Enable OIDC single sign-on',
@@ -194,6 +194,12 @@ export default /** @satisfies {import('../messages').Messages['settings']} */ ({
       label: 'Auto-join on first sign-in',
       help: 'New colleagues who sign in directly join this shared workspace as members and land in it by default. People who leave or are removed are not re-added.',
       none: 'None (personal workspace only)',
+    },
+    publishLimit: {
+      title: 'Publish limits',
+      label: 'Publishes per person (rolling 24 hours)',
+      help: defaultLimit =>
+        `Maximum new artifacts, new versions, and version restores one account may publish across all workspaces and tokens in any 24 hours. Leave blank to use the default (${defaultLimit}); raise it (e.g. 2000–5000) for bulk migrations or high-volume agents while keeping a cap against runaway loops.`,
     },
   },
 })
