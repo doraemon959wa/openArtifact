@@ -74,7 +74,7 @@ export class UsercontentFiles {
       "base-uri 'none'",
       "form-action 'none'",
       // Applies even when a page is opened in its own tab, so artifacts never share this origin's storage.
-      'sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads',
+      'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads',
     ].join('; ')
   }
 
